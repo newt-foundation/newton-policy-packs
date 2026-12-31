@@ -115,9 +115,9 @@ curl -X POST "https://api.pinata.cloud/pinning/pinFileToIPFS" \
 
 ## How the pieces connect
 
-1. `policy.js` exports a `run(wasm_args)` function that returns JSON. This JSON becomes `data.data.*` in Rego.
+1. `policy.js` exports a `run(wasm_args)` function that returns JSON. This JSON becomes `data.wasm.*` in Rego.
 2. `policy.rego` evaluates `allow` based on:
-   - `data.data.*` — output from the WASM oracle
+   - `data.wasm.*` — output from the WASM oracle
    - `data.params.*` — policy parameters set by the wallet owner on-chain
    - `input.*` — the transaction intent (from, to, value, function name, args, chain_id)
 3. The WASM is built using `jco componentize` with the `newton-provider.wit` interface.
