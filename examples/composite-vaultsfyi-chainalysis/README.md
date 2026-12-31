@@ -66,8 +66,8 @@ See [`src/example.ts`](./src/example.ts) for the full flow. The shape:
 
 ```ts
 import { defineComposite, encodeCompositePolicyPack } from "@newton-xyz/policy-core";
-import { vaultsfyi } from "@newton-xyz/policy-pack-vaultsfyi";
-import { chainalysis } from "@newton-xyz/policy-pack-chainalysis";
+import { vaultsfyi } from "@newton-xyz/policy-packs/vaultsfyi";
+import { chainalysis } from "@newton-xyz/policy-packs/chainalysis";
 
 const composite = await defineComposite({
   modules: [vaultsfyi, chainalysis],   // any order — aligned to on-chain getPolicyData()

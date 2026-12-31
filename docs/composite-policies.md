@@ -2,7 +2,7 @@
 
 > **Newton protocol 0.7:** this page describes composites from before 0.7, with one policy that reads several oracles. On 0.7 a Shield binds a set of policies instead, each with at most one oracle, so the TypeScript here doesn't work with `@newton-xyz/vaultkit` 3. For that version, see [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
 
-> **Status:** Composites are live. The phased rollout (Phase 0: pack namespacing, Phase 1: module projection API, Phase 2: defineComposite builder) shipped and was superseded by the v2 authoring surface. Packs are now authored with `definePolicyPack({...})` (the one factory in each pack's `src/pack.ts`) and passed DIRECTLY to `defineComposite` and `generateCompositeParamsSchema` without a projection step. The Phase-1 `OracleModule` type, `oracleModuleFromPack(pack)` helper, and per-pack `<name>OracleModule` exports (vaultsfyiOracleModule, chainalysisOracleModule, etc.) were DELETED in the v2 refactor. Current stable artifacts:
+> **Status before protocol 0.7:** Composites are live. The phased rollout (Phase 0: pack namespacing, Phase 1: module projection API, Phase 2: defineComposite builder) shipped and was superseded by the v2 authoring surface. Packs are now authored with `definePolicyPack({...})` (the one factory in each pack's `src/pack.ts`) and passed DIRECTLY to `defineComposite` and `generateCompositeParamsSchema` without a projection step. The Phase-1 `OracleModule` type, `oracleModuleFromPack(pack)` helper, and per-pack `<name>OracleModule` exports (vaultsfyiOracleModule, chainalysisOracleModule, etc.) were DELETED in the v2 refactor. Artifacts at that point:
 >
 > - **Phase 0 (shipped, unchanged)** - Pack-side namespacing convention: `PACK_ID` wrapper in every pack's `policy.js` (output namespacing via `wrapOutput("<pack-id>", ...)`), `data.wasm.<pack-id>.*` references in every pack's `policy.rego`. Every reference pack in this repo namespaces correctly; copy-as-is into a composite works.
 > - **Phase 0 (shipped, unchanged)** - `wrapOutput` helper exported from `@newton-xyz/policy-pack-shared`.
@@ -11,7 +11,7 @@
 > - **Phase 2 prerequisite (shipped, unchanged)** - `newton-cli` multi-PolicyData support: `--policy-data-address` repeated-flag (one invocation per PolicyData).
 > - **Phase 2 (shipped, unchanged)** - `KNOWN_PACK_IDS` registry constant in `@newton-xyz/policy-pack-shared` + the `defineComposite` builder that consumes it.
 >
-> The composite-deploy workflow below describes the current stable v2 surface: `defineComposite(...)` and `KNOWN_PACK_IDS` remain; the intermediate `OracleModule` projection was removed.
+> The composite-deploy workflow below describes the v2 surface before protocol 0.7: `defineComposite(...)` and `KNOWN_PACK_IDS` remain; the intermediate `OracleModule` projection was removed.
 
 Authoring one Newton policy that consumes **multiple oracle modules** under one auditable on-chain artifact. This is how a vault curator gates a single action (say, MetaMorpho `reallocate`) with risk + sanctions + oracle-divergence simultaneously, while preserving "one policy address per vault" for depositor verification.
 
@@ -25,7 +25,7 @@ The Newton AVS evaluates such a policy by:
 
 1. Running each referenced PolicyData's WASM oracle.
 2. Merging every oracle's JSON output into one `data.wasm` blob (top-level keys per pack id; see [Namespacing](#namespacing) below).
-3. Evaluating your hand-authored Rego against `data.wasm.<pack-id>.*` + `data.params.<pack-id>.*` + `input.*`.
+3. Evaluating your hand-authored Rego against `data.wasm.<pack-id>.*` + `data.params.params.<pack-id>.*` + `input.*`.
 4. Returning `allow` only if every deny rule across every namespace passes.
 
 No new infrastructure. No new WASM build per composite - you reuse existing PolicyData addresses from [`deployments.json`](../deployments.json). The composite-specific work is your Rego, your `params_schema.json`, and a single `(NewtonPolicy + composite-PolicyData-array)` deploy via `newton-cli`.
@@ -64,8 +64,8 @@ data.wasm.redstone.divergence_pct   # number
 Params follow the same convention:
 
 ```rego
-data.params.vaultsfyi.risk_score_floor    # number
-data.params.chainalysis.deny_on_sanctioned # bool
+data.params.params.vaultsfyi.risk_score_floor    # number
+data.params.params.chainalysis.deny_on_sanctioned # bool
 ```
 
 ## Authoring a composite - five concrete steps
@@ -84,7 +84,7 @@ These define what your composite's `params_schema.json` for that module's namesp
 
 ### 2. Author your `policy.rego`
 
-Hand-write the Rego. Reference the namespaced data:
+Hand-write the Rego, starting from the tested [`policy.rego`](../examples/composite-vaultsfyi-chainalysis/policy.rego) in the example, which also denies when an oracle returns an error. Reference the namespaced data:
 
 ```rego
 package my_composite
@@ -104,7 +104,7 @@ allow if {
 # Deny if VaultsFYI risk score is below the configured floor
 deny contains msg if {
     score := data.wasm.vaultsfyi.risk_score
-    floor := data.params.vaultsfyi.risk_score_floor
+    floor := data.params.params.vaultsfyi.risk_score_floor
     score < floor
     msg := sprintf("vaultsfyi risk score %v below floor %v", [score, floor])
 }
@@ -115,11 +115,10 @@ deny contains msg if {
     msg := "chainalysis: curator wallet sanctioned"
 }
 
-# Deny if VaultsFYI errored AND we configured strict mode
+# Deny if VaultsFYI returned an error
 deny contains msg if {
     data.wasm.vaultsfyi.error
-    data.params.my_composite.strict_mode == true
-    msg := sprintf("vaultsfyi oracle error in strict mode: %v", [data.wasm.vaultsfyi.error])
+    msg := sprintf("vaultsfyi oracle error: %v", [data.wasm.vaultsfyi.error])
 }
 ```
 
@@ -127,7 +126,7 @@ Notes:
 
 - Each pack's reference `policy.rego` (e.g. [`vaultsfyi/policy.rego`](../vaultsfyi/policy.rego), [`chainalysis/policy.rego`](../chainalysis/policy.rego)) is the starting template for the deny rules over THAT module's outputs. The bundled per-pack templates already reference `data.wasm.<pack-id>.<field>` (e.g. `v := data.wasm.vaultsfyi`) so copy-as-is into a composite works.
 - Errors are namespaced too (post-Phase-0). `data.wasm.vaultsfyi.error` is set when vaultsfyi's WASM hit an exception; you decide whether to deny on it. The bundled per-pack reference Rego documents each module's error semantics.
-- Top-level params under your composite's namespace (e.g. `my_composite.strict_mode` above) follow from how the AVS evaluates merged policy data - see [`docs.newton.xyz`](https://docs.newton.xyz/developers/guides/writing-policies) for the canonical Rego authoring guide. The [`examples/composite-vaultsfyi-chainalysis/`](../examples/composite-vaultsfyi-chainalysis/) walkthrough shows the merge convention in practice; verify against your composite's simulation output before relying on it.
+- Params hold only per-module values: `encodeCompositePolicyPack` rejects a key that no module covers. Put a composite-wide value in the Rego as a constant.
 
 Run `opa test` against your Rego before deploying:
 
@@ -137,42 +136,17 @@ opa test ./my_composite/policy.rego ./my_composite/policy_test.rego -v
 
 ### 3. Author `params_schema.json`
 
-The composite's params schema covers BOTH the per-module params AND any top-level composite-author params:
+Generate it with `generateCompositeParamsSchema` from `@newton-xyz/policy-core`. The on-chain blob is the whole manifest, so a hand-written schema with only the module params rejects it:
 
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["vaultsfyi", "chainalysis", "my_composite"],
-  "properties": {
-    "vaultsfyi": {
-      "type": "object",
-      "required": ["risk_score_floor", "tvl_drawdown_24h_max_pct"],
-      "properties": {
-        "risk_score_floor": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "tvl_drawdown_24h_max_pct": { "type": "number", "minimum": 0, "maximum": 100 }
-      }
-    },
-    "chainalysis": {
-      "type": "object",
-      "required": ["deny_on_sanctioned"],
-      "properties": {
-        "deny_on_sanctioned": { "type": "boolean" },
-        "deny_on_high_risk": { "type": "boolean" }
-      }
-    },
-    "my_composite": {
-      "type": "object",
-      "properties": {
-        "strict_mode": { "type": "boolean" }
-      }
-    }
-  }
-}
+```ts
+import { generateCompositeParamsSchema } from "@newton-xyz/policy-core";
+import { chainalysis } from "@newton-xyz/policy-packs/chainalysis";
+import { vaultsfyi } from "@newton-xyz/policy-packs/vaultsfyi";
+
+const schema = generateCompositeParamsSchema({ modules: [vaultsfyi, chainalysis] });
 ```
 
-The per-module sub-schemas should be a subset of (or compatible with) the published `<pack>/params_schema.json` for that module - only declare the fields YOUR Rego actually consumes. The AVS won't validate your composite's params against each module's full schema; that's your Rego's job.
+The example's [`params_schema.json`](../examples/composite-vaultsfyi-chainalysis/params_schema.json) is generated this way.
 
 ### 4. Deploy with `newton-cli`
 
@@ -209,7 +183,7 @@ Capture the deployed `0xACME...` address - that's your composite's `NewtonPolicy
 
 ### 5. Bind on-chain via `setPolicyAddress`
 
-This step is curator-side, in the consuming Shield clone. Your composite's address goes into `Shield.setPolicyAddress(0xACME...)`, then the curator's params manifest goes into `Shield.setPolicy(policyParams, expireAfter)`. On the curator side, `defineComposite(...)` from [`@newton-xyz/policy-pack-shared`](https://www.npmjs.com/package/@newton-xyz/policy-pack-shared) (npm) is the **builder + manifest encoder** - it's async (curators `await defineComposite({ ..., publicClient })` because the builder reads the deployed `INewtonPolicy.getPolicyData()` at construction time to enforce positional ordering against the curator's `policyDataAddresses`) and resolves to a `CompositePolicyPack` describing the composite. The bytes for `Shield.setPolicy(...)` come from the free function `encodeCompositeParams(pack, curatorParams)` (also in `policy-pack-shared`). The two on-chain transactions (`setPolicyAddress` and `setPolicy`) are submitted by the curator using [`@newton-xyz/vaultkit`](https://www.npmjs.com/package/@newton-xyz/vaultkit) (which consumes the `CompositePolicyPack`); `defineComposite` itself does not wrap or send them. See the SDK's consumer-side `composite-policy-packs` doc for the curator-side recipe.
+This step is curator-side, in the consuming Shield clone. Your composite's address goes into `Shield.setPolicyAddress(0xACME...)`, then the curator's params manifest goes into `Shield.setPolicy(policyParams, expireAfter)`. On the curator side, `defineComposite(...)` from [`@newton-xyz/policy-pack-shared`](https://www.npmjs.com/package/@newton-xyz/policy-pack-shared) (npm) is the **builder + manifest encoder** - it's async (curators `await defineComposite({ ..., publicClient })` because the builder reads the deployed `INewtonPolicy.getPolicyData()` at construction time to enforce positional ordering against the curator's `policyDataAddresses`) and resolves to a `CompositePolicyPack` describing the composite. The bytes for `Shield.setPolicy(...)` come from the free function `encodeCompositeParams(pack, curatorParams)` (also in `policy-pack-shared`). The two on-chain transactions (`setPolicyAddress` and `setPolicy`) are submitted by the curator using [`@newton-xyz/vaultkit` 2](https://www.npmjs.com/package/@newton-xyz/vaultkit/v/2.1.0) (which consumes the `CompositePolicyPack`); `defineComposite` itself does not wrap or send them. See the SDK's consumer-side `composite-policy-packs` doc for the curator-side recipe.
 
 ## The on-chain manifest
 
@@ -253,7 +227,7 @@ A repo-level AST-lint CI check flags raw `JSON.stringify(...)` returns that bypa
 
 ```rego
 v := data.wasm.<your-pack-id>
-deny contains msg if { v.<field> < data.params.<your-pack-id>.<threshold>; ... }
+deny contains msg if { v.<field> < data.params.params.<your-pack-id>.<threshold>; ... }
 ```
 
 3. Author your pack with `definePolicyPack` in `packages/policy-pack-<your-pack>/src/pack.ts`. The pack object is passed directly to `generateCompositeParamsSchema` and `defineComposite` for multi-oracle composition. Curators consume the pack via its published `@newton-xyz/policy-pack-<your-pack>` export.
@@ -267,5 +241,5 @@ The reference walkthrough at [`examples/composite-vaultsfyi-chainalysis/`](../ex
 - [`README.md`](../README.md) - repo overview, single-pack deploy flow, environment setup.
 - [`OPERATING.md`](../OPERATING.md) - post-deploy lifecycle (PolicyClient + secrets).
 - [`deployments.json`](../deployments.json) - canonical PolicyData addresses per pack per chain.
-- [`@newton-xyz/vaultkit`](https://www.npmjs.com/package/@newton-xyz/vaultkit) on npm - the curator-facing SDK that consumes composites you deploy.
+- [`@newton-xyz/vaultkit`](https://www.npmjs.com/package/@newton-xyz/vaultkit) on npm - the curator-facing SDK. Version 2 is the last one that takes these composites.
 - Newton Protocol developer docs - [`docs.newton.xyz`](https://docs.newton.xyz/developers/overview/core-concepts) covers `NewtonPolicy`, `NewtonPolicyData`, `Task`, `Attestation` semantics that this guide builds on.
