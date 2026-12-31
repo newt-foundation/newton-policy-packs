@@ -62,7 +62,7 @@ newton-cli policy deploy \
 
 ## 3. Wire it up in TypeScript
 
-See [`src/example.ts`](./src/example.ts) for the full flow. The shape:
+See [`src/example.ts`](./src/example.ts) for the full flow. It needs `@newton-xyz/policy-core` 0.2 (`pnpm add @newton-xyz/policy-core@^0.2.0 @newton-xyz/policy-packs viem zod@3`). The shape:
 
 ```ts
 import { defineComposite, encodeCompositePolicyPack } from "@newton-xyz/policy-core";

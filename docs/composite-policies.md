@@ -84,7 +84,7 @@ These define what your composite's `params_schema.json` for that module's namesp
 
 ### 2. Author your `policy.rego`
 
-Hand-write the Rego, starting from the tested [`policy.rego`](../examples/composite-vaultsfyi-chainalysis/policy.rego) in the example, which also denies when an oracle returns an error. Reference the namespaced data:
+Hand-write the Rego, starting from the tested [`policy.rego`](../examples/composite-vaultsfyi-chainalysis/policy.rego) in the example, which checks every field it needs. Reference the namespaced data:
 
 ```rego
 package my_composite
@@ -96,8 +96,12 @@ import rego.v1
 
 default allow := false
 
-# Allow only when no deny rule fires
+# Allow only when every oracle returned well-formed data and no deny rule fires
 allow if {
+    not data.wasm.vaultsfyi.error
+    not data.wasm.chainalysis.error
+    is_number(data.wasm.vaultsfyi.apy_z_score)
+    is_boolean(data.wasm.chainalysis.sanctioned)
     count(deny) == 0
 }
 
@@ -114,19 +118,13 @@ deny contains msg if {
     data.wasm.chainalysis.sanctioned == true
     msg := "chainalysis: curator wallet sanctioned"
 }
-
-# Deny if VaultsFYI returned an error
-deny contains msg if {
-    data.wasm.vaultsfyi.error
-    msg := sprintf("vaultsfyi oracle error: %v", [data.wasm.vaultsfyi.error])
-}
 ```
 
 Notes:
 
 - Each pack's reference `policy.rego` (e.g. [`vaultsfyi/policy.rego`](../vaultsfyi/policy.rego), [`chainalysis/policy.rego`](../chainalysis/policy.rego)) is the starting template for the deny rules over THAT module's outputs. The bundled per-pack templates already reference `data.wasm.<pack-id>.<field>` (e.g. `v := data.wasm.vaultsfyi`) so copy-as-is into a composite works.
 - Errors are namespaced too (post-Phase-0). `data.wasm.vaultsfyi.error` is set when vaultsfyi's WASM hit an exception; you decide whether to deny on it. The bundled per-pack reference Rego documents each module's error semantics.
-- Params hold only per-module values: `encodeCompositePolicyPack` rejects a key that no module covers. Put a composite-wide value in the Rego as a constant.
+- `encodeCompositePolicyPack` rejects a params key that no module covers. For a composite-wide value, pass `policyParamsSchema` to `defineComposite` and set the value under `_policy`; the Rego reads it at `data.params.params._policy`.
 
 Run `opa test` against your Rego before deploying:
 
@@ -136,7 +134,7 @@ opa test ./my_composite/policy.rego ./my_composite/policy_test.rego -v
 
 ### 3. Author `params_schema.json`
 
-Generate it with `generateCompositeParamsSchema` from `@newton-xyz/policy-core`. The on-chain blob is the whole manifest, so a hand-written schema with only the module params rejects it:
+Generate it with `generateCompositeParamsSchema` from `@newton-xyz/policy-core` 0.2 (`pnpm add @newton-xyz/policy-core@^0.2.0`). Version 0.3 returns a different schema. The on-chain blob is the whole manifest, so a hand-written schema with only the module params rejects it:
 
 ```ts
 import { generateCompositeParamsSchema } from "@newton-xyz/policy-core";
