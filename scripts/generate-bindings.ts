@@ -488,8 +488,10 @@ Typed TypeScript bindings for the Newton **${packName}** policy pack. Generated 
 ## Install
 
 \`\`\`bash
-pnpm add @newton-xyz/policy-pack-${packName}
+pnpm add @newton-xyz/policy-packs
 \`\`\`
+
+Import from \`@newton-xyz/policy-packs/${packName}\`.
 
 ## What's exported
 

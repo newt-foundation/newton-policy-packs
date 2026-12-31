@@ -14,7 +14,7 @@ import { WasmArgsSchema } from "./wasm-args";
  * escalating distant exposure only when materially large or recent. The Rego emits a
  * `risk_paths` rule naming the offending route so a reviewer can see why.
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. Encoding for the
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. Encoding for the
  * on-chain `policyParams` blob is handled by `encodePolicyParams` / `decodePolicyParams`
  * in `@newton-xyz/policy-core` (UTF-8 JSON, sorted keys) — not per-pack.
  *

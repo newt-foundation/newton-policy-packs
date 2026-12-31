@@ -10,7 +10,7 @@ import { WasmArgsSchema } from "./wasm-args";
 /**
  * The Balancer v3 pool risk-gate `PolicyPack`.
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. Encoding
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. Encoding
  * for the on-chain `policyParams` blob is handled by `encodePolicyParams` /
  * `decodePolicyParams` in `@newton-xyz/policy-core` (UTF-8 JSON,
  * sorted keys) — not per-pack.

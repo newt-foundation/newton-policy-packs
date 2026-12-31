@@ -51,13 +51,13 @@ export const RefinedParamsSchema = (ParamsSchema as unknown as z.ZodType<Params>
 /**
  * The vaults.fyi risk-envelope `PolicyPack`.
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. The
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. The
  * on-chain `policyParams` byte format is handled by the canonical
  * `encodePolicyParams` / `decodePolicyParams` utilities in
  * `@newton-xyz/policy-core` (UTF-8 JSON, sorted keys) — not per-pack.
  *
  * ```ts
- * import { vaultsfyi } from "@newton-xyz/policy-pack-vaultsfyi";
+ * import { vaultsfyi } from "@newton-xyz/policy-packs/vaultsfyi";
  * import { encodePolicyParams } from "@newton-xyz/policy-core";
  *
  * const params = {

@@ -7,8 +7,10 @@ Typed TypeScript bindings for the Newton **pharos_redemption** policy pack. Gene
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-pharos_redemption
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/pharos_redemption`.
 
 ## What's exported
 

@@ -7,8 +7,10 @@ Typed TypeScript bindings for the Newton **safe_signer_threshold** policy pack. 
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-safe_signer_threshold
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/safe_signer_threshold`.
 
 ## What's exported
 

@@ -1,5 +1,7 @@
 # Composite policies
 
+> **Newton protocol 0.7:** this page describes composites from before 0.7, with one policy that reads several oracles. On 0.7 a Shield binds a set of policies instead, each with at most one oracle, so the TypeScript here doesn't work with `@newton-xyz/vaultkit` 3. For that version, see [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
+
 > **Status:** Composites are live. The phased rollout (Phase 0: pack namespacing, Phase 1: module projection API, Phase 2: defineComposite builder) shipped and was superseded by the v2 authoring surface. Packs are now authored with `definePolicyPack({...})` (the one factory in each pack's `src/pack.ts`) and passed DIRECTLY to `defineComposite` and `generateCompositeParamsSchema` without a projection step. The Phase-1 `OracleModule` type, `oracleModuleFromPack(pack)` helper, and per-pack `<name>OracleModule` exports (vaultsfyiOracleModule, chainalysisOracleModule, etc.) were DELETED in the v2 refactor. Current stable artifacts:
 >
 > - **Phase 0 (shipped, unchanged)** - Pack-side namespacing convention: `PACK_ID` wrapper in every pack's `policy.js` (output namespacing via `wrapOutput("<pack-id>", ...)`), `data.wasm.<pack-id>.*` references in every pack's `policy.rego`. Every reference pack in this repo namespaces correctly; copy-as-is into a composite works.
@@ -13,7 +15,7 @@
 
 Authoring one Newton policy that consumes **multiple oracle modules** under one auditable on-chain artifact. This is how a vault curator gates a single action (say, MetaMorpho `reallocate`) with risk + sanctions + oracle-divergence simultaneously, while preserving "one policy address per vault" for depositor verification.
 
-> **Audience:** you author Rego, run `newton-cli`, and publish PolicyData/Policy contracts. If you're a vault curator looking for the TypeScript SDK integration, see the [`@newton-xyz/newton-shield-sdk` package on npm](https://www.npmjs.com/package/@newton-xyz/newton-shield-sdk) and its [SDK docs](https://docs.newton.xyz/) (composite usage lands alongside the package's `0.5.0+` release).
+> **Audience:** you author Rego, run `newton-cli`, and publish PolicyData/Policy contracts. If you're a vault curator looking for the TypeScript SDK integration, see the [`@newton-xyz/vaultkit` package on npm](https://www.npmjs.com/package/@newton-xyz/vaultkit) and its [SDK docs](https://docs.newton.xyz/).
 
 ## What's a composite
 
@@ -207,7 +209,7 @@ Capture the deployed `0xACME...` address - that's your composite's `NewtonPolicy
 
 ### 5. Bind on-chain via `setPolicyAddress`
 
-This step is curator-side, in the consuming Shield clone. Your composite's address goes into `Shield.setPolicyAddress(0xACME...)`, then the curator's params manifest goes into `Shield.setPolicy(policyParams, expireAfter)`. On the curator side, `defineComposite(...)` from [`@newton-xyz/policy-pack-shared`](https://www.npmjs.com/package/@newton-xyz/policy-pack-shared) (npm) is the **builder + manifest encoder** - it's async (curators `await defineComposite({ ..., publicClient })` because the builder reads the deployed `INewtonPolicy.getPolicyData()` at construction time to enforce positional ordering against the curator's `policyDataAddresses`) and resolves to a `CompositePolicyPack` describing the composite. The bytes for `Shield.setPolicy(...)` come from the free function `encodeCompositeParams(pack, curatorParams)` (also in `policy-pack-shared`). The two on-chain transactions (`setPolicyAddress` and `setPolicy`) are submitted by the curator using [`@newton-xyz/newton-shield-sdk`](https://www.npmjs.com/package/@newton-xyz/newton-shield-sdk) (which consumes the `CompositePolicyPack`); `defineComposite` itself does not wrap or send them. See the SDK's consumer-side `composite-policy-packs` doc for the curator-side recipe.
+This step is curator-side, in the consuming Shield clone. Your composite's address goes into `Shield.setPolicyAddress(0xACME...)`, then the curator's params manifest goes into `Shield.setPolicy(policyParams, expireAfter)`. On the curator side, `defineComposite(...)` from [`@newton-xyz/policy-pack-shared`](https://www.npmjs.com/package/@newton-xyz/policy-pack-shared) (npm) is the **builder + manifest encoder** - it's async (curators `await defineComposite({ ..., publicClient })` because the builder reads the deployed `INewtonPolicy.getPolicyData()` at construction time to enforce positional ordering against the curator's `policyDataAddresses`) and resolves to a `CompositePolicyPack` describing the composite. The bytes for `Shield.setPolicy(...)` come from the free function `encodeCompositeParams(pack, curatorParams)` (also in `policy-pack-shared`). The two on-chain transactions (`setPolicyAddress` and `setPolicy`) are submitted by the curator using [`@newton-xyz/vaultkit`](https://www.npmjs.com/package/@newton-xyz/vaultkit) (which consumes the `CompositePolicyPack`); `defineComposite` itself does not wrap or send them. See the SDK's consumer-side `composite-policy-packs` doc for the curator-side recipe.
 
 ## The on-chain manifest
 
@@ -265,5 +267,5 @@ The reference walkthrough at [`examples/composite-vaultsfyi-chainalysis/`](../ex
 - [`README.md`](../README.md) - repo overview, single-pack deploy flow, environment setup.
 - [`OPERATING.md`](../OPERATING.md) - post-deploy lifecycle (PolicyClient + secrets).
 - [`deployments.json`](../deployments.json) - canonical PolicyData addresses per pack per chain.
-- [`@newton-xyz/newton-shield-sdk`](https://www.npmjs.com/package/@newton-xyz/newton-shield-sdk) on npm - the curator-facing SDK that consumes composites you deploy.
+- [`@newton-xyz/vaultkit`](https://www.npmjs.com/package/@newton-xyz/vaultkit) on npm - the curator-facing SDK that consumes composites you deploy.
 - Newton Protocol developer docs - [`docs.newton.xyz`](https://docs.newton.xyz/developers/overview/core-concepts) covers `NewtonPolicy`, `NewtonPolicyData`, `Task`, `Attestation` semantics that this guide builds on.

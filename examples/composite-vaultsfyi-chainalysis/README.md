@@ -1,5 +1,7 @@
 # Composite policy example — vaultsfyi + chainalysis
 
+> **Newton protocol 0.7:** this page describes composites from before 0.7, with one policy that reads several oracles. On 0.7 a Shield binds a set of policies instead, each with at most one oracle, so the TypeScript here doesn't work with `@newton-xyz/vaultkit` 3. For that version, see [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
+
 A worked, end-to-end example of composing two published policy packs into **one** Newton policy: a vault deposit must pass **both** vaultsfyi's risk envelope **and** chainalysis's sanctions screening.
 
 This is the reference partners copy. It exercises the full composite-policy surface shipped in `@newton-xyz/policy-core`. For the conceptual guide, see [`docs/writing-composite-policies.md`](../../docs/writing-composite-policies.md).

@@ -7,8 +7,10 @@ Typed TypeScript bindings for the Newton **xerberus_what_if** policy pack. Gener
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-xerberus_what_if
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/xerberus_what_if`.
 
 ## What's exported
 

@@ -4,7 +4,7 @@ This guide is for partners and external developers integrating a new data servic
 
 A "policy pack" ships a reusable on-chain **oracle** (`NewtonPolicyData`) plus the typed bindings and a reference `policy.rego`. A curator references your pack's `PolicyData` address from their own `NewtonPolicy` — single-pack or composite — sets per-vault params, and your service participates in the deny/allow decision for every gated transaction. (Packs do NOT ship a blessed `NewtonPolicy`; the Rego is a reference curators copy and deploy themselves.)
 
-If you're a vault curator wanting to *consume* an existing pack, you don't need this doc — see [`@newton-xyz/newton-shield-sdk`](https://www.npmjs.com/package/@newton-xyz/newton-shield-sdk) on npm.
+If you're a vault curator wanting to *consume* an existing pack, you don't need this doc — see [`@newton-xyz/vaultkit`](https://www.npmjs.com/package/@newton-xyz/vaultkit) on npm.
 
 ## Prerequisites
 
@@ -586,8 +586,8 @@ Before opening the pack PR, verify:
 
 Once your pack ships:
 
-- Curators install your pack: `pnpm add @newton-xyz/policy-pack-<your-pack>`
-- The pack exports the pack's `PolicyPack` type consumed by `@newton-xyz/newton-shield-sdk`
+- Curators install `@newton-xyz/policy-packs` and import your pack from `@newton-xyz/policy-packs/<your-pack>`
+- The pack exports the pack's `PolicyPack` type consumed by `@newton-xyz/vaultkit`
 - Curators set per-vault params via `Shield.setPolicy(...)` (the SDK encodes them as UTF-8 JSON with sorted keys per [NEWT-1516](https://linear.app/magiclabs/issue/NEWT-1516))
 - Curators upload encrypted secrets (your API keys) via `newton-cli secrets upload` — see [`OPERATING.md`](../OPERATING.md)
 - Composites: curators stack your pack with others via `defineComposite(...)` from `@newton-xyz/policy-pack-shared` (shipped — see [`docs/writing-composite-policies.md`](./writing-composite-policies.md)). Because your pack already namespaces its WASM output under `PACK_ID`, it's composable from day one — a curator can drop it into a multi-oracle policy with no extra work on your side.

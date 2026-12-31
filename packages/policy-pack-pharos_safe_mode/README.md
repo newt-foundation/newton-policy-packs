@@ -7,8 +7,10 @@ Typed TypeScript bindings for the Newton **pharos_safe_mode** policy pack. Gener
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-pharos_safe_mode
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/pharos_safe_mode`.
 
 ## What's exported
 

@@ -7,14 +7,16 @@ Typed TypeScript bindings for the Newton **chainalysis** policy pack. Generated 
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-chainalysis
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/chainalysis`.
 
 ## What's exported
 
 | Export | Source | Purpose |
 |---|---|---|
-| `chainalysis` (the pack's `PolicyPack` type) | `pack.ts` | Canonical pack object; pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. |
+| `chainalysis` (the pack's `PolicyPack` type) | `pack.ts` | Canonical pack object; pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. |
 | `prepareQuery`, `PrepareQueryOptions` | `prepare-query.ts` | Reads the screened wallet `address` from the SDK options bag. |
 | `WasmArgsSchema` (zod) + `WasmArgs` (type) | `wasm_args_schema.json` | Inputs the pack's WASM receives at evaluation time. |
 | `SecretsSchema` (zod) + `Secrets` (type) | `secrets_schema.json` | API credentials uploaded before run/sim. |

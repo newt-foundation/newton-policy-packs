@@ -7,8 +7,10 @@ Typed TypeScript bindings for the Newton **xerberus_liquidity_exit** policy pack
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-xerberus_liquidity_exit
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/xerberus_liquidity_exit`.
 
 ## What's exported
 

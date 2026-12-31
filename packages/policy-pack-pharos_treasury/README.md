@@ -7,8 +7,10 @@ Typed TypeScript bindings for the Newton **pharos_treasury** policy pack. Genera
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-pharos_treasury
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/pharos_treasury`.
 
 ## What's exported
 

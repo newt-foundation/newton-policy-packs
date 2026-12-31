@@ -1,5 +1,7 @@
 # `defineComposite` builder + composite SDK consumption — design spec
 
+> **Newton protocol 0.7:** this page describes composites from before 0.7, with one policy that reads several oracles. On 0.7 a Shield binds a set of policies instead, each with at most one oracle, so the TypeScript here doesn't work with `@newton-xyz/vaultkit` 3. For that version, see [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
+
 > SUPERSEDED (2026-07). This document describes the pre-v2 public `defineComposite`
 > surface, including a `defineComposite([pack])` bare-array form that never
 > typechecked. The v2 authoring surface is `definePolicyPack` (to author a
@@ -276,8 +278,8 @@ The Shield SDK's composite-aware `createShield(...)` will likely wrap this so cu
 `CompositePrepareQueryOptions` is intentionally `Record<string, unknown>` rather than a typed mapped type. Three reasons:
 
 1. Each pack's `PolicyPack.prepareQuery` declares its own options shape (`PrepareQueryOptions` per pack — Chainalysis has `address`, RedStone has `symbol/rpcUrl/onchainOracle/...`, etc.). The shapes don't share a base type beyond `unknown`.
-2. A typed `CompositePrepareQueryOptions<Modules>` parameterized by the modules tuple would require Phase 2 to derive the per-module options type from each `PolicyPack`. The Phase 1 `PolicyPack` interface doesn't expose options as a generic — extracting it requires either a new `OptionsSchema` field on `PolicyPack` (which becomes a breaking shared bump) or per-pack ergonomic helpers in newton-shield's `createShield(...)` wrapper.
-3. The Shield SDK is the typed-narrowing layer. It accepts a tuple of packs, derives the options shape from each, and presents curators with a typed bag. Phase 2's job here is to ship a generic enough core that newton-shield can wrap.
+2. A typed `CompositePrepareQueryOptions<Modules>` parameterized by the modules tuple would require Phase 2 to derive the per-module options type from each `PolicyPack`. The Phase 1 `PolicyPack` interface doesn't expose options as a generic — extracting it requires either a new `OptionsSchema` field on `PolicyPack` (which becomes a breaking shared bump) or per-pack ergonomic helpers in vaultkit's `createShield(...)` wrapper.
+3. The Shield SDK is the typed-narrowing layer. It accepts a tuple of packs, derives the options shape from each, and presents curators with a typed bag. Phase 2's job here is to ship a generic enough core that vaultkit can wrap.
 
 Curators using `defineComposite` directly (without the Shield SDK wrapper) construct the options bag with `as` casts where needed. Acceptable for v1; v2 may revisit when the typed-narrowing surface proves load-bearing.
 
@@ -334,7 +336,7 @@ The dispatcher does NOT silently coerce corrupt bytes into a "single-pack" verdi
 The Shield SDK already accepts `PolicyPack<P, W, S>` from `createShield(...)`. Phase 2 extends that surface to also accept `CompositePolicyPack`:
 
 ```ts
-// (notional — actual API lives in @newton-xyz/newton-shield-sdk, not this repo)
+// (notional — actual API lives in @newton-xyz/vaultkit, not this repo)
 function createShield<TPack extends PolicyPack<unknown, unknown, unknown> | CompositePolicyPack>(
   args: { ...; pack: TPack; ... }
 ): Shield;
@@ -344,7 +346,7 @@ The two cases dispatch on `pack.kind`:
 - Single-pack: existing single-pack flow (encode params via `encodePolicyParams`, single PolicyData, single `prepareQuery` call per intent).
 - Composite: new flow (encode via `encodeCompositeParams`, multi-PolicyData, aggregated `prepareQuery`).
 
-Phase 2 ships only the policy-pack-shared side. The actual Shield SDK changes ship in newton-shield, NOT this repo. This spec describes the SHARED surface that newton-shield consumes.
+Phase 2 ships only the policy-pack-shared side. The actual Shield SDK changes ship in vaultkit, NOT this repo. This spec describes the SHARED surface that vaultkit consumes.
 
 ## Decisions
 
