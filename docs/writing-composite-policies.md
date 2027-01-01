@@ -88,12 +88,22 @@ allow if {
     is_number(vf.apy_z_score)
     is_boolean(ca.sanctioned)
     is_array(ca.risk_categories)
+    risk_score_ok
+    # the same for the params, since a missing one leaves its deny rule undefined
+    is_number(vfp.risk_score_floor)
+    is_boolean(cap.deny_on_sanctioned)
     # no deny across either namespace
     count(deny) == 0
 }
+
+# The score may be null. A string would sort above every floor, so it is refused.
+risk_score_ok if vf.risk_score == null
+risk_score_ok if is_number(vf.risk_score)
 ```
 
-The explicit `not vf.error` guards harden the invariant against a future oracle that emits an `error` field *alongside* well-formed data — the probes alone would let that through. Exclude legitimately-nullable fields (like vaultsfyi's `risk_score`) from the probe and guard them in the deny rule instead (`vf.risk_score != null`).
+The explicit `not vf.error` guards harden the invariant against a future oracle that emits an `error` field *alongside* well-formed data — the probes alone would let that through. A field that can be null, like vaultsfyi's `risk_score`, needs its own probe that accepts null or a number, plus a `!= null` guard in the deny rule.
+
+**Check which address the oracle looked at.** The caller supplies `wasm_args`, so nothing above ties the screened address or the rated vault to the transaction. If someone you don't trust can send intents, add a deny rule that compares the address each oracle returns, such as `ca.address`, with the one in the intent or with a fixed value in your Rego.
 
 ## Step 3 — Test with OPA
 

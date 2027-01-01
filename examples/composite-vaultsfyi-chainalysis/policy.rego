@@ -78,6 +78,16 @@ deny contains "chainalysis:high_risk" if {
 	ca.is_high_risk
 }
 
+# Without a screening result, is_high_risk is false and risk_categories is empty.
+deny contains "chainalysis:screening_unavailable" if {
+	screening_required
+	not ca.screening_available == true
+}
+
+screening_required if cap.deny_on_high_risk_category
+
+screening_required if count(cap.risk_categories_blocklist) > 0
+
 deny contains "chainalysis:risk_category_blocklisted" if {
 	some cat in ca.risk_categories
 	cat in cap.risk_categories_blocklist
@@ -93,8 +103,10 @@ deny contains "chainalysis:risk_category_blocklisted" if {
 # rule fired against the missing data. This mirrors each pack's standalone
 # `allow if { ... }` structure.
 #
-# `risk_score` is excluded from the probe because it's legitimately nullable;
-# the deny rule above guards it with `vf.risk_score != null`.
+# `risk_score` is legitimately nullable, so `risk_score_ok` accepts null or a
+# number. Rego orders a string above every number, so "5" would pass a floor of 80.
+#
+# The params get the same probes: a missing threshold leaves its deny rule undefined.
 # ---------------------------------------------------------------------------
 
 allow if {
@@ -113,12 +125,29 @@ allow if {
 	is_boolean(vf.has_critical_flag)
 	is_boolean(vf.is_corrupted)
 	is_boolean(vf.allocation_changed_since_last)
+	risk_score_ok
 
 	# chainalysis well-formed
 	is_boolean(ca.sanctioned)
 	is_boolean(ca.is_high_risk)
 	is_array(ca.risk_categories)
 
+	# params well-formed
+	is_number(vfp.apy_z_max)
+	is_number(vfp.tvl_drawdown_24h_max_pct)
+	is_number(vfp.tvl_drawdown_7d_max_pct)
+	is_number(vfp.risk_score_floor)
+	is_boolean(vfp.deny_on_critical_flag)
+	is_boolean(vfp.deny_on_corrupted)
+	is_boolean(vfp.deny_on_allocation_change)
+	is_boolean(cap.deny_on_sanctioned)
+	is_boolean(cap.deny_on_high_risk_category)
+	is_array(cap.risk_categories_blocklist)
+
 	# no deny across either namespace
 	count(deny) == 0
 }
+
+risk_score_ok if vf.risk_score == null
+
+risk_score_ok if is_number(vf.risk_score)

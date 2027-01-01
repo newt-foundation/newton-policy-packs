@@ -102,7 +102,7 @@ Object keyed by **short pack id** (e.g. `"vaultsfyi"`, `"chainalysis"`) — the 
 }
 ```
 
-Each value is the params object the AVS host forwards to that module's WASM. The AVS-side merge is shallow per [NEWT-1516](https://linear.app/magiclabs/issue/NEWT-1516); the Rego sees `data.params.params.<short-pack-id>.<field>` after evaluation — plain dot notation, NOT bracket-on-slashes.
+Each value is the params object your Rego reads for that module. The WASM does not get it: its inputs come from `wasm_args`. The Rego sees `data.params.params.<short-pack-id>.<field>` — plain dot notation, NOT bracket-on-slashes.
 
 **Why short pack ids in `params` keys, but full module ids in `modules[].id`.** The two serve different purposes:
 

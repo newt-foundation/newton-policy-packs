@@ -102,13 +102,20 @@ allow if {
     not data.wasm.chainalysis.error
     is_number(data.wasm.vaultsfyi.apy_z_score)
     is_boolean(data.wasm.chainalysis.sanctioned)
+    is_number(data.params.params.vaultsfyi.risk_score_floor)
+    risk_score_ok
     count(deny) == 0
 }
+
+# The score may be null. A string would sort above every floor, so it is refused.
+risk_score_ok if data.wasm.vaultsfyi.risk_score == null
+risk_score_ok if is_number(data.wasm.vaultsfyi.risk_score)
 
 # Deny if VaultsFYI risk score is below the configured floor
 deny contains msg if {
     score := data.wasm.vaultsfyi.risk_score
     floor := data.params.params.vaultsfyi.risk_score_floor
+    score != null
     score < floor
     msg := sprintf("vaultsfyi risk score %v below floor %v", [score, floor])
 }

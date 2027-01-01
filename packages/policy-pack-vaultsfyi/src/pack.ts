@@ -62,8 +62,8 @@ export const RefinedParamsSchema = (ParamsSchema as unknown as z.ZodType<Params>
  *
  * const params = {
  *   apy_z_max: 3,
- *   tvl_drawdown_24h_max_pct: 0.05,
- *   tvl_drawdown_7d_max_pct: 0.20,
+ *   tvl_drawdown_24h_max_pct: 5, // percentage points: 5 is 5%
+ *   tvl_drawdown_7d_max_pct: 20,
  *   risk_score_floor: 85, // 0-100 integer; matches AVS `vault.scores.netScore`
  *   deny_on_allocation_change: true,
  *   deny_on_critical_flag: true,
