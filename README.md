@@ -26,9 +26,9 @@ npm install -g @bytecodealliance/jco @bytecodealliance/componentize-js @bytecode
 # 1. Clone and setup
 git clone <repo-url> && cd newton-policy-packs
 
-# 2. Export config — newton-cli does NOT auto-load these from ~/.newton/newton-cli.toml.
-#    Pull the values out of ~/.newton/newton-cli.toml manually:
-export PRIVATE_KEY="0x..."
+# 2. Export config. Type the deployer key when asked; do not store it in a file.
+#    Releases with --account use an encrypted key instead (see Environment Setup).
+read -rs PRIVATE_KEY && export PRIVATE_KEY
 export RPC_URL="https://eth-sepolia.g.alchemy.com/v2/..."
 export CHAIN_ID=11155111
 export PINATA_JWT="eyJ..."
@@ -76,7 +76,7 @@ newton-cli policy deploy \
 ### Common pitfalls
 
 - **`component imports instance wasi:http/types@0.2.10`** at simulate/eval time → WASM was built without `--disable http --disable random --disable fetch-event --disable stdio`. Rebuild and redeploy. The error always names the failing PolicyData address — verify it matches your latest deployment.
-- **`private_key is required` / `rpc_url is required`** → the CLI is not reading `~/.newton/newton-cli.toml`'s `[signer]` / `eth_rpc_url`. Export `PRIVATE_KEY`, `RPC_URL`, `CHAIN_ID` as env vars.
+- **`private_key is required` / `rpc_url is required`** → export `PRIVATE_KEY`, `RPC_URL` and `CHAIN_ID` as env vars. The CLI does not read a key from `~/.newton/newton-cli.toml`; never store one there.
 - **Pinata gateway returns 403 for your CID** → `generate-cids` ran without `PINATA_JWT` set and uploaded via the Newton IPFS proxy (not pinned to your Pinata account). Re-pin the file directly with `curl -X POST https://api.pinata.cloud/pinning/pinFileToIPFS -H "Authorization: Bearer $PINATA_JWT" -F "file=@./<path>" -F 'pinataOptions={"cidVersion":1}'` — same CID, no redeploy needed.
 
 ## After Deploying
@@ -101,7 +101,9 @@ cp -r vaultsfyi my_policy
 
 ## Environment Setup
 
-`~/.newton/newton-cli.toml` (created by `newtup`) is the source of truth for chain id, signer, RPC, and Pinata creds — but the current CLI does **not** auto-load it. Export the values as env vars before deploying:
+Do not keep a private key in `~/.newton/newton-cli.toml` or in a `.env` file. Type it into the shell session with `read -rs PRIVATE_KEY && export PRIVATE_KEY`, or set it from the secret store in CI. newton-cli releases with an `--account` option sign with an encrypted key instead: create it with `cast wallet import owner --interactive` and pass `--account owner`.
+
+The CLI does **not** auto-load the other values from `~/.newton/newton-cli.toml`. Export them as env vars before deploying:
 
 | Variable | Description |
 |----------|-------------|

@@ -32,11 +32,12 @@ Verify the build is clean: `jco print <name>/dist/policy.wasm | grep wasi:http` 
 
 ### Deploy (three steps)
 
-The CLI does **not** auto-load `[signer]`, `eth_rpc_url`, or `[pinata]` from `~/.newton/newton-cli.toml` even though they live there. Export them as env vars first, or every step will fail with `private_key is required` / `rpc_url is required`, and IPFS uploads will silently fall back to the Newton proxy (which is rate-limited and won't pin to your Pinata account):
+Never put a private key in `~/.newton/newton-cli.toml`. newton-cli releases with an `--account` option sign with an encrypted key instead: create it with `cast wallet import owner --interactive` and pass `--account owner`.
+
+The CLI does **not** auto-load `eth_rpc_url` or `[pinata]` from `~/.newton/newton-cli.toml`. Export the values below as env vars first, or every step will fail with `private_key is required` / `rpc_url is required`, and IPFS uploads will silently fall back to the Newton proxy (which is rate-limited and won't pin to your Pinata account):
 
 ```bash
-# Pull values out of ~/.newton/newton-cli.toml
-export PRIVATE_KEY="0x..."
+read -rs PRIVATE_KEY && export PRIVATE_KEY   # type the key; it is not echoed or saved
 export RPC_URL="https://eth-sepolia.g.alchemy.com/v2/..."
 export CHAIN_ID=11155111
 export PINATA_JWT="eyJ..."
@@ -125,7 +126,7 @@ curl -X POST "https://api.pinata.cloud/pinning/pinFileToIPFS" \
 
 ## Environment
 
-- `~/.newton/newton-cli.toml` — primary config, holds chain id, signer key, RPC, Pinata creds
+- `~/.newton/newton-cli.toml` — primary config, holds chain id, RPC, Pinata creds; never a private key
 - `.env.prod` — starter env template; copy to `.env` if you want env-var-based overrides
 - `<name>/configs/` (gitignored) — `wasm_args.json`, `params.json`, `intent.json` for local simulation; auto-resolved by `policy simulate -p`
 

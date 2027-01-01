@@ -166,6 +166,6 @@ Before running any of the above on behalf of a user, confirm these inputs (don't
 2. **PolicyClient address** — the user's deployed `PolicyClient` contract (0x-prefixed). Distinct from the policy address.
 3. **Policy address** — the curator's OWN deployed `NewtonPolicy` (from their `newton-cli policy deploy` output). NOT a `deployments.json` field and NOT from `<pack>/deployment.log` (those logs only record the pack's PolicyData oracle; any old "Policy deployed" lines are stale pre-refactor history). Don't confuse with the policy-data (oracle) address.
 4. **Registry address** — look up from [Newton contract-addresses docs](https://docs.newton.xyz/developers/reference/contract-addresses) per chain. Never invent.
-5. **Signer** — owner of the `PolicyClient`. Verify the `[signer].address` in `~/.newton/newton-cli.toml` matches before running owner-only commands (`set-policy`, `set-policy-params`, `deactivate`, `transfer-ownership`).
+5. **Signer** — owner of the `PolicyClient`. Verify that the signing key's address (`cast wallet address`) matches before running owner-only commands (`set-policy`, `set-policy-params`, `deactivate`, `transfer-ownership`).
 6. **Newton gateway API key** — required for any `secrets` subcommand. Distinct from the provider keys (BLOCKAID/PERSONA/etc.) being uploaded.
 7. **Per-pack secret names** — always re-verify with `grep -n 'secret("' <pack>/policy.js` before writing `secrets.json`. The table in this doc may drift behind code changes.
