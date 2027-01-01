@@ -78,10 +78,16 @@ deny contains "chainalysis:high_risk" if {
 	ca.is_high_risk
 }
 
-# Without a screening result, is_high_risk is false and risk_categories is empty.
+# Without a screening result, is_high_risk is false and risk_categories is empty. A
+# result with no risk level is not a usable one.
 deny contains "chainalysis:screening_unavailable" if {
 	screening_required
-	not ca.screening_available == true
+	not screening_ok
+}
+
+screening_ok if {
+	ca.screening_available == true
+	is_string(ca.risk_score)
 }
 
 screening_required if cap.deny_on_high_risk_category
@@ -103,8 +109,9 @@ deny contains "chainalysis:risk_category_blocklisted" if {
 # rule fired against the missing data. This mirrors each pack's standalone
 # `allow if { ... }` structure.
 #
-# `risk_score` is legitimately nullable, so `risk_score_ok` accepts null or a
-# number. Rego orders a string above every number, so "5" would pass a floor of 80.
+# `risk_score` is null when the provider has no score, so `risk_score_ok` accepts
+# null only with the floor off (0). Rego orders a string above every number, so "5"
+# would pass a floor of 80.
 #
 # The params get the same probes: a missing threshold leaves its deny rule undefined.
 # ---------------------------------------------------------------------------
@@ -148,6 +155,13 @@ allow if {
 	count(deny) == 0
 }
 
-risk_score_ok if vf.risk_score == null
+risk_score_ok if {
+	vf.risk_score == null
+	vfp.risk_score_floor == 0
+}
 
-risk_score_ok if is_number(vf.risk_score)
+risk_score_ok if {
+	is_number(vf.risk_score)
+	vf.risk_score >= 0
+	vf.risk_score <= 100
+}

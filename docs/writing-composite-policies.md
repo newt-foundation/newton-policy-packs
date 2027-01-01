@@ -69,6 +69,8 @@ deny contains "vaultsfyi:risk_below_floor" if {
     vf.risk_score < vfp.risk_score_floor
 }
 
+deny contains "vaultsfyi:apy_spike" if vf.apy_z_score > vfp.apy_z_max
+
 deny contains "chainalysis:sanctioned" if {
     cap.deny_on_sanctioned
     ca.sanctioned
@@ -90,18 +92,27 @@ allow if {
     is_array(ca.risk_categories)
     risk_score_ok
     # the same for the params, since a missing one leaves its deny rule undefined
+    is_number(vfp.apy_z_max)
     is_number(vfp.risk_score_floor)
     is_boolean(cap.deny_on_sanctioned)
     # no deny across either namespace
     count(deny) == 0
 }
 
-# The score may be null. A string would sort above every floor, so it is refused.
-risk_score_ok if vf.risk_score == null
-risk_score_ok if is_number(vf.risk_score)
+# A null score passes only with the floor off (0). A string would sort above every
+# floor, so it is refused.
+risk_score_ok if {
+    vf.risk_score == null
+    vfp.risk_score_floor == 0
+}
+risk_score_ok if {
+    is_number(vf.risk_score)
+    vf.risk_score >= 0
+    vf.risk_score <= 100
+}
 ```
 
-The explicit `not vf.error` guards harden the invariant against a future oracle that emits an `error` field *alongside* well-formed data — the probes alone would let that through. A field that can be null, like vaultsfyi's `risk_score`, needs its own probe that accepts null or a number, plus a `!= null` guard in the deny rule.
+The explicit `not vf.error` guards harden the invariant against a future oracle that emits an `error` field *alongside* well-formed data — the probes alone would let that through. A field that can be null, like vaultsfyi's `risk_score`, needs its own probe that says when null is acceptable, plus a `!= null` guard in the deny rule.
 
 **Check which address the oracle looked at.** The caller supplies `wasm_args`, so nothing above ties the screened address or the rated vault to the transaction. If someone you don't trust can send intents, add a deny rule that compares the address each oracle returns, such as `ca.address`, with the one in the intent or with a fixed value in your Rego.
 
@@ -147,6 +158,7 @@ pnpm add @newton-xyz/policy-core@^0.2.0 @newton-xyz/policy-packs viem zod@3
 import { defineComposite, encodeCompositePolicyPack } from "@newton-xyz/policy-core";
 import { vaultsfyi } from "@newton-xyz/policy-packs/vaultsfyi";
 import { chainalysis } from "@newton-xyz/policy-packs/chainalysis";
+import { parseAbi } from "viem";
 
 // Builder reads getPolicyData() on-chain and aligns your modules to it. Pass
 // them in ANY order — defineComposite reorders to match the deployed array, so
@@ -161,14 +173,27 @@ const composite = await defineComposite({
 });
 
 // Encode the curator's per-module params — keyed by short pack id, validated
-// against each module's paramsSchema before bytes are emitted.
+// against each module's paramsSchema before bytes are emitted. The Rego in step 2
+// enforces only the APY cap, the score floor and the sanctions check; add a rule
+// and a probe for every other param you rely on.
 const policyParams = encodeCompositePolicyPack(composite, {
   vaultsfyi:   { apy_z_max: 4, risk_score_floor: 80, /* ... */ },
   chainalysis: { deny_on_sanctioned: true, /* ... */ },
 });
 
-await shield.setPolicyAddress("0xYOUR_COMPOSITE...");
-await shield.setPolicy(policyParams, expireAfter);
+// The Shield's owner binds the policy, then sets its params.
+const shieldAbi = parseAbi([
+  "function setPolicyAddress(address policy)",
+  "function setPolicy((bytes policyParams, uint32 expireAfter) policyConfig) returns (bytes32)",
+]);
+const shield = { address: shieldAddress, abi: shieldAbi } as const;
+const hash = await walletClient.writeContract({
+  ...shield, functionName: "setPolicyAddress", args: ["0xYOUR_COMPOSITE..."],
+});
+await publicClient.waitForTransactionReceipt({ hash });
+await walletClient.writeContract({
+  ...shield, functionName: "setPolicy", args: [{ policyParams, expireAfter }],
+});
 ```
 
 ### Per call: aggregated prepareQuery

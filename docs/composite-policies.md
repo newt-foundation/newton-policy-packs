@@ -107,9 +107,17 @@ allow if {
     count(deny) == 0
 }
 
-# The score may be null. A string would sort above every floor, so it is refused.
-risk_score_ok if data.wasm.vaultsfyi.risk_score == null
-risk_score_ok if is_number(data.wasm.vaultsfyi.risk_score)
+# A null score passes only with the floor off (0). A string would sort above every
+# floor, so it is refused.
+risk_score_ok if {
+    data.wasm.vaultsfyi.risk_score == null
+    data.params.params.vaultsfyi.risk_score_floor == 0
+}
+risk_score_ok if {
+    is_number(data.wasm.vaultsfyi.risk_score)
+    data.wasm.vaultsfyi.risk_score >= 0
+    data.wasm.vaultsfyi.risk_score <= 100
+}
 
 # Deny if VaultsFYI risk score is below the configured floor
 deny contains msg if {
@@ -131,7 +139,7 @@ Notes:
 
 - Each pack's reference `policy.rego` (e.g. [`vaultsfyi/policy.rego`](../vaultsfyi/policy.rego), [`chainalysis/policy.rego`](../chainalysis/policy.rego)) is the starting template for the deny rules over THAT module's outputs. The bundled per-pack templates already reference `data.wasm.<pack-id>.<field>` (e.g. `v := data.wasm.vaultsfyi`) so copy-as-is into a composite works.
 - Errors are namespaced too (post-Phase-0). `data.wasm.vaultsfyi.error` is set when vaultsfyi's WASM hit an exception; you decide whether to deny on it. The bundled per-pack reference Rego documents each module's error semantics.
-- `encodeCompositePolicyPack` rejects a params key that no module covers. Write a composite-wide value as a constant in the Rego.
+- `encodeCompositePolicyPack` rejects a params key that no module covers. Write a composite-wide value as a constant in the Rego, or declare a `policyParamsSchema` and pass the values under `_policy`.
 
 Run `opa test` against your Rego before deploying:
 
@@ -188,7 +196,7 @@ Capture the deployed `0xACME...` address - that's your composite's `NewtonPolicy
 
 ### 5. Bind on-chain via `setPolicyAddress`
 
-This step is curator-side, in the consuming Shield clone. Your composite's address goes into `Shield.setPolicyAddress(0xACME...)`, then the curator's params manifest goes into `Shield.setPolicy(policyParams, expireAfter)`. On the curator side, `defineComposite(...)` from [`@newton-xyz/policy-pack-shared`](https://www.npmjs.com/package/@newton-xyz/policy-pack-shared) (npm) is the **builder + manifest encoder** - it's async (curators `await defineComposite({ ..., publicClient })` because the builder reads the deployed `INewtonPolicy.getPolicyData()` at construction time to enforce positional ordering against the curator's `policyDataAddresses`) and resolves to a `CompositePolicyPack` describing the composite. The bytes for `Shield.setPolicy(...)` come from the free function `encodeCompositeParams(pack, curatorParams)` (also in `policy-pack-shared`). The two on-chain transactions (`setPolicyAddress` and `setPolicy`) are submitted by the curator using [`@newton-xyz/vaultkit` 2](https://www.npmjs.com/package/@newton-xyz/vaultkit/v/2.1.0) (which consumes the `CompositePolicyPack`); `defineComposite` itself does not wrap or send them. See the SDK's consumer-side `composite-policy-packs` doc for the curator-side recipe.
+This step is curator-side, in the consuming Shield clone. The curator calls `setPolicyAddress(0xACME...)` on the Shield contract, then `setPolicy({ policyParams, expireAfter })` with the params manifest. [Step 5 of the how-to](./writing-composite-policies.md) has the code. `defineComposite(...)` from `@newton-xyz/policy-core` 0.2 is the **builder + manifest encoder** - it's async (curators `await defineComposite({ ..., publicClient })` because the builder reads the deployed `INewtonPolicy.getPolicyData()` at construction time to enforce positional ordering against the curator's `policyDataAddresses`) and resolves to a `CompositePolicyPack` describing the composite. The bytes for `Shield.setPolicy(...)` come from the free function `encodeCompositePolicyPack(pack, curatorParams)` (also in `policy-core` 0.2). `defineComposite` does not send either transaction. Later params changes can go through `setParams` on the client from [`@newton-xyz/vaultkit` 2](https://www.npmjs.com/package/@newton-xyz/vaultkit/v/2.1.0). See the SDK's consumer-side `composite-policy-packs` doc for the curator-side recipe.
 
 ## The on-chain manifest
 

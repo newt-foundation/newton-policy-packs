@@ -36,7 +36,6 @@ Each oracle's output lives under its short pack id (`data.wasm.vaultsfyi.*`, `da
 
 ```bash
 opa test policy.rego policy_test.rego -v
-# PASS: 11/11
 ```
 
 ## 2. Deploy — one policy, two PolicyData
