@@ -14,7 +14,7 @@ import { WasmArgsSchema } from "./wasm-args";
  * destination gets the full tier, an unlabelled one gets an introductory cap, and a
  * prohibited risk tag denies outright.
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. Encoding for the
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. Encoding for the
  * on-chain `policyParams` blob is handled by `encodePolicyParams` / `decodePolicyParams`
  * in `@newton-xyz/policy-core` (UTF-8 JSON, sorted keys) — not per-pack.
  *

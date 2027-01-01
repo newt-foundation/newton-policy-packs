@@ -7,8 +7,10 @@ Typed TypeScript bindings for the Newton **arkham_risk** policy pack. Generated 
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-arkham_risk
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/arkham_risk`.
 
 ## What's exported
 

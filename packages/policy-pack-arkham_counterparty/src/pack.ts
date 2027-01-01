@@ -14,7 +14,7 @@ import { WasmArgsSchema } from "./wasm-args";
  * is an established counterparty, whether the amount matches prior transactions, and
  * whether total outflow is still within the wallet's normal range.
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. Encoding for the
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. Encoding for the
  * on-chain `policyParams` blob is handled by `encodePolicyParams` / `decodePolicyParams`
  * in `@newton-xyz/policy-core` (UTF-8 JSON, sorted keys) — not per-pack.
  *

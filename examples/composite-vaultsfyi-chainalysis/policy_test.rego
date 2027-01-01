@@ -147,10 +147,58 @@ test_fail_closed_on_partial_error_payload if {
 	not vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
 }
 
-# --- nullable risk_score legitimately does NOT deny ---
+# --- a null risk_score passes only when the floor is off ---
 
-test_vaultsfyi_null_risk_score_does_not_deny if {
+test_null_risk_score_needs_the_floor_off if {
 	d := wasm_with("vaultsfyi", {"risk_score": null})
-	not "vaultsfyi:risk_below_floor" in vaultsfyi_chainalysis_gate.deny with data.params as manifest_params with data.wasm as d
-	vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
+	floor_off := {"params": object.union(default_params, {"vaultsfyi": {"risk_score_floor": 0}})}
+	not vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
+	vaultsfyi_chainalysis_gate.allow with data.params as floor_off with data.wasm as d
+}
+
+# --- a value of the wrong type or a missing param never allows ---
+
+test_every_invalid_risk_score_is_refused if {
+	every score in ["5", "NaN", true, [], {}, -1, 101] {
+		d := wasm_with("vaultsfyi", {"risk_score": score})
+		not vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
+	}
+}
+
+test_missing_risk_score_does_not_allow if {
+	d := {"vaultsfyi": object.remove(clean_vaultsfyi, ["risk_score"]), "chainalysis": clean_chainalysis}
+	not vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
+}
+
+test_every_missing_param_is_refused if {
+	every pack, params in default_params {
+		every name, _ in params {
+			p := {"params": {
+				"vaultsfyi": object.remove(default_params.vaultsfyi, [name | pack == "vaultsfyi"]),
+				"chainalysis": object.remove(default_params.chainalysis, [name | pack == "chainalysis"]),
+			}}
+			not vaultsfyi_chainalysis_gate.allow with data.params as p with data.wasm as clean_wasm
+		}
+	}
+}
+
+# --- high-risk checks need a screening result ---
+
+test_deny_when_screening_is_unavailable if {
+	d := wasm_with("chainalysis", {"screening_available": false})
+	vaultsfyi_chainalysis_gate.deny["chainalysis:screening_unavailable"] with data.params as manifest_params with data.wasm as d
+	not vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
+}
+
+test_deny_when_screening_has_no_known_risk_level if {
+	every level in [null, "", "unknown", 1] {
+		d := wasm_with("chainalysis", {"risk_score": level})
+		not vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
+	}
+}
+
+test_screening_is_optional_when_only_sanctions_are_checked if {
+	d := wasm_with("chainalysis", {"screening_available": false})
+	p := {"params": object.union(default_params, {"chainalysis": {"deny_on_high_risk_category": false, "risk_categories_blocklist": []}})}
+	vaultsfyi_chainalysis_gate.allow with data.params as p with data.wasm as d
 }

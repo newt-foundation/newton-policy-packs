@@ -14,7 +14,7 @@ import { WasmArgsSchema } from "./wasm-args";
  * provider and mechanism, applicable limits support the intended position size, and the
  * oracle response is current.
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. Encoding for the
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. Encoding for the
  * on-chain `policyParams` blob is handled by `encodePolicyParams` / `decodePolicyParams`
  * in `@newton-xyz/policy-core` (UTF-8 JSON, sorted keys) — not per-pack.
  *

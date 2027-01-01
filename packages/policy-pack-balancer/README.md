@@ -7,14 +7,16 @@ Typed TypeScript bindings for the Newton **balancer** policy pack. Generated fro
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-balancer
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/balancer`.
 
 ## What's exported
 
 | Export | Source | Purpose |
 |---|---|---|
-| `balancer` (the pack's `PolicyPack` type) | `pack.ts` | Canonical pack object; pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. |
+| `balancer` (the pack's `PolicyPack` type) | `pack.ts` | Canonical pack object; pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. |
 | `WasmArgsSchema` (zod) + `WasmArgs` (type) | `wasm_args_schema.json` | Inputs the pack's WASM receives at evaluation time. |
 | `SecretsSchema` (zod) + `Secrets` (type) | `secrets_schema.json` | API credentials uploaded before run/sim. |
 | `ParamsSchema` (zod) + `Params` (type) | `params_schema.json` | Configuration thresholds, set at policy upload time. |
@@ -24,7 +26,7 @@ pnpm add @newton-xyz/policy-pack-balancer
 ## Usage
 
 ```ts
-import { balancer } from "@newton-xyz/policy-pack-balancer";
+import { balancer } from "@newton-xyz/policy-packs/balancer";
 import { encodePolicyParams } from "@newton-xyz/policy-core";
 
 const params = balancer.paramsSchema.parse({

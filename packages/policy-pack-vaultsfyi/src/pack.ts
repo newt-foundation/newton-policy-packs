@@ -51,19 +51,19 @@ export const RefinedParamsSchema = (ParamsSchema as unknown as z.ZodType<Params>
 /**
  * The vaults.fyi risk-envelope `PolicyPack`.
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. The
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. The
  * on-chain `policyParams` byte format is handled by the canonical
  * `encodePolicyParams` / `decodePolicyParams` utilities in
  * `@newton-xyz/policy-core` (UTF-8 JSON, sorted keys) — not per-pack.
  *
  * ```ts
- * import { vaultsfyi } from "@newton-xyz/policy-pack-vaultsfyi";
+ * import { vaultsfyi } from "@newton-xyz/policy-packs/vaultsfyi";
  * import { encodePolicyParams } from "@newton-xyz/policy-core";
  *
  * const params = {
  *   apy_z_max: 3,
- *   tvl_drawdown_24h_max_pct: 0.05,
- *   tvl_drawdown_7d_max_pct: 0.20,
+ *   tvl_drawdown_24h_max_pct: 5, // percentage points: 5 is 5%
+ *   tvl_drawdown_7d_max_pct: 20,
  *   risk_score_floor: 85, // 0-100 integer; matches AVS `vault.scores.netScore`
  *   deny_on_allocation_change: true,
  *   deny_on_critical_flag: true,

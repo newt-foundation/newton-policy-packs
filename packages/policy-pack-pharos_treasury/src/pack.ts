@@ -14,7 +14,7 @@ import { WasmArgsSchema } from "./wasm-args";
  * redemption route is approved, and exit capacity comfortably exceeds the resulting
  * position - so a treasury never judges a stablecoin on price alone.
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. Encoding for the
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. Encoding for the
  * on-chain `policyParams` blob is handled by `encodePolicyParams` / `decodePolicyParams`
  * in `@newton-xyz/policy-core` (UTF-8 JSON, sorted keys) — not per-pack.
  *

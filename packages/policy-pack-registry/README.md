@@ -16,11 +16,11 @@ Provenance classification is split by ownership:
 - The **mechanism** (`classifyProvenance`) lives in [`@newton-xyz/policy-core`](https://www.npmjs.com/package/@newton-xyz/policy-core) - pure compare logic, fully injective.
 - The **trust data** (who is first-party, which address is audited) lives here, on the provider side that owns the trust.
 
-A consumer - e.g. a curator dashboard - installs both and injects this package's data into core's classifier:
+A consumer - e.g. a curator dashboard - installs `@newton-xyz/policy-core` and `@newton-xyz/policy-packs`, and injects this package's data into core's classifier:
 
 ```ts
 import { classifyProvenance } from "@newton-xyz/policy-core";
-import { AUDITED_POLICY_DATA, KNOWN_PACK_IDS } from "@newton-xyz/policy-pack-registry";
+import { AUDITED_POLICY_DATA, KNOWN_PACK_IDS } from "@newton-xyz/policy-packs/registry";
 
 const provenance = classifyProvenance({
   shortId,
@@ -31,6 +31,8 @@ const provenance = classifyProvenance({
   knownIds: KNOWN_PACK_IDS,
 });
 ```
+
+This needs `@newton-xyz/policy-core` 0.2. Version 0.3 compares `wasmCid` and `policyCodeHash` instead of the address, and `AUDITED_POLICY_DATA` doesn't have those yet.
 
 ## Regeneration
 

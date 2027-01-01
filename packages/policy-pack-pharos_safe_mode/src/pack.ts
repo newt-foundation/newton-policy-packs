@@ -14,7 +14,7 @@ import { WasmArgsSchema } from "./wasm-args";
  * leaving withdrawals, redemptions and swaps into approved safer assets open. This is
  * the one pack in the repo that reads the attested intent (`input.function.name`).
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. Encoding for the
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. Encoding for the
  * on-chain `policyParams` blob is handled by `encodePolicyParams` / `decodePolicyParams`
  * in `@newton-xyz/policy-core` (UTF-8 JSON, sorted keys) — not per-pack.
  *

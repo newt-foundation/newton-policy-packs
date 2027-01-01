@@ -7,14 +7,16 @@ Typed TypeScript bindings for the Newton **sumsub** policy pack. Generated from 
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-sumsub
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/sumsub`.
 
 ## What's exported
 
 | Export | Source | Purpose |
 |---|---|---|
-| `sumsub` (the pack's `PolicyPack` type) | `pack.ts` | Canonical pack object; pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. |
+| `sumsub` (the pack's `PolicyPack` type) | `pack.ts` | Canonical pack object; pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. |
 | `prepareQuery`, `PrepareQueryOptions` | `prepare-query.ts` | Reads the depositor `walletAddress` from the SDK options bag. |
 | `WasmArgsSchema` (zod) + `WasmArgs` (type) | `wasm_args_schema.json` | Inputs the pack's WASM receives at evaluation time. |
 | `SecretsSchema` (zod) + `Secrets` (type) | `secrets_schema.json` | API credentials uploaded before run/sim. |

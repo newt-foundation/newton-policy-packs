@@ -1,6 +1,8 @@
 # Writing a composite policy
 
-A guide for developers who want to gate a vault action with **multiple** oracles at once — e.g. "deny unless the vault passes vaultsfyi's risk envelope AND the depositor passes chainalysis's sanctions screening." You write one Rego policy that reads several published oracles, deploy a single on-chain policy that references them, and wire it into your Shield with the `@newton-xyz/policy-pack-shared` SDK.
+> **Newton protocol 0.7:** this page describes composites from before 0.7, with one policy that reads several oracles. On 0.7 a Shield binds a set of policies instead, each with at most one oracle, so the TypeScript here doesn't work with `@newton-xyz/vaultkit` 3. For that version, see [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
+
+A guide for developers who want to gate a vault action with **multiple** oracles at once — e.g. "deny unless the vault passes vaultsfyi's risk envelope AND the depositor passes chainalysis's sanctions screening." You write one Rego policy that reads several published oracles, deploy a single on-chain policy that references them, and wire it into your Shield with `@newton-xyz/policy-core`.
 
 For the architecture and rollout history, see [`composite-policies.md`](./composite-policies.md). For a complete copy-paste example, see [`examples/composite-vaultsfyi-chainalysis/`](../examples/composite-vaultsfyi-chainalysis/). This doc is the step-by-step how-to.
 
@@ -30,7 +32,7 @@ At evaluation time the AVS runs every referenced oracle WASM, **merges** their J
 |---|---|
 | Gate on exactly one pack | Single pack — deploy your own `NewtonPolicy` referencing the pack's `policyData`. No composite. |
 | Gate on N packs, ALL must pass | **Composite** — author Rego over N oracles. |
-| Gate on a control no published pack covers | **Composite with a custom module** - build your own oracle, construct it with `defineCustomModule`, compose with `allowUnknownPackIds: true`. See ["Composing a custom oracle"](#composing-a-custom-oracle-alongside-published-packs). |
+| Gate on a control no published pack covers | **Composite with a custom module** - build your own oracle, construct it with `defineOracle`. See ["Composing a custom oracle"](#composing-a-custom-oracle-alongside-published-packs). |
 | Different gates for `reallocate` vs `submitCap` | Out of scope — same Rego runs on every action your Shield routes. v2 question. |
 | "Only call oracle B if oracle A says X" | Out of scope — every referenced oracle runs every call. Composites are AND-composition, not conditional flow. |
 
@@ -47,9 +49,9 @@ For each oracle, also read its TypeScript binding (`packages/policy-pack-<name>/
 
 ## Step 2 — Write your Rego
 
-Each oracle's WASM output is namespaced under its **short pack id** (`data.wasm.vaultsfyi.*`, `data.wasm.chainalysis.*` — the Phase 0 `wrapOutput` convention). Your params are namespaced the same way (`data.params.vaultsfyi.*` — the composite manifest convention).
+Each oracle's WASM output is namespaced under its **short pack id** (`data.wasm.vaultsfyi.*`, `data.wasm.chainalysis.*` — the Phase 0 `wrapOutput` convention). Your params are read from `data.params.params.vaultsfyi.*`. The doubled `params` is deliberate: `data.params` is the whole on-chain manifest, and your values are in its `params` field. With a single `params` every threshold is undefined, no deny rule fires, and the policy allows everything.
 
-Start from each pack's standalone `<pack>/policy.rego` as a template for the deny rules over that oracle. **The one rewrite you must make:** each standalone pack reads its params via flat `t := data.params`; in a composite, params are namespaced — rewrite to `data.params.<short-id>`. The WASM-output side (`data.wasm.<short-id>.*`) is identical in both.
+Start from each pack's standalone `<pack>/policy.rego` as a template for the deny rules over that oracle. **The one rewrite you must make:** each standalone pack reads its params via flat `t := data.params`; in a composite, params are namespaced — rewrite to `data.params.params.<short-id>`. The WASM-output side (`data.wasm.<short-id>.*`) is identical in both.
 
 ```rego
 package my_vault_gate
@@ -58,14 +60,16 @@ import future.keywords
 default allow := false
 
 vf := data.wasm.vaultsfyi
-vfp := data.params.vaultsfyi
+vfp := data.params.params.vaultsfyi
 ca := data.wasm.chainalysis
-cap := data.params.chainalysis
+cap := data.params.params.chainalysis
 
 deny contains "vaultsfyi:risk_below_floor" if {
     vf.risk_score != null
     vf.risk_score < vfp.risk_score_floor
 }
+
+deny contains "vaultsfyi:apy_spike" if vf.apy_z_score > vfp.apy_z_max
 
 deny contains "chainalysis:sanctioned" if {
     cap.deny_on_sanctioned
@@ -86,12 +90,31 @@ allow if {
     is_number(vf.apy_z_score)
     is_boolean(ca.sanctioned)
     is_array(ca.risk_categories)
+    risk_score_ok
+    # the same for the params, since a missing one leaves its deny rule undefined
+    is_number(vfp.apy_z_max)
+    is_number(vfp.risk_score_floor)
+    is_boolean(cap.deny_on_sanctioned)
     # no deny across either namespace
     count(deny) == 0
 }
+
+# A null score passes only with the floor off (0). A string would sort above every
+# floor, so it is refused.
+risk_score_ok if {
+    vf.risk_score == null
+    vfp.risk_score_floor == 0
+}
+risk_score_ok if {
+    is_number(vf.risk_score)
+    vf.risk_score >= 0
+    vf.risk_score <= 100
+}
 ```
 
-The explicit `not vf.error` guards harden the invariant against a future oracle that emits an `error` field *alongside* well-formed data — the probes alone would let that through. Exclude legitimately-nullable fields (like vaultsfyi's `risk_score`) from the probe and guard them in the deny rule instead (`vf.risk_score != null`).
+The explicit `not vf.error` guards harden the invariant against a future oracle that emits an `error` field *alongside* well-formed data — the probes alone would let that through. A field that can be null, like vaultsfyi's `risk_score`, needs its own probe that says when null is acceptable, plus a `!= null` guard in the deny rule.
+
+**Check which address the oracle looked at.** The caller supplies `wasm_args`, so nothing above ties the screened address or the rated vault to the transaction. If someone you don't trust can send intents, add a deny rule that compares the address each oracle returns, such as `ca.address`, with the one in the intent or with a fixed value in your Rego.
 
 ## Step 3 — Test with OPA
 
@@ -128,13 +151,14 @@ Requires `newton-cli` with the repeated-`--policy-data-address` form (shipped in
 Install the SDK + the packs you're composing:
 
 ```bash
-pnpm add @newton-xyz/policy-pack-shared @newton-xyz/policy-pack-vaultsfyi @newton-xyz/policy-pack-chainalysis
+pnpm add @newton-xyz/policy-core@^0.2.0 @newton-xyz/policy-packs viem zod@3
 ```
 
 ```ts
-import { defineComposite, encodeCompositePolicyPack } from "@newton-xyz/policy-pack-shared";
-import { vaultsfyi } from "@newton-xyz/policy-pack-vaultsfyi";
-import { chainalysis } from "@newton-xyz/policy-pack-chainalysis";
+import { defineComposite, encodeCompositePolicyPack } from "@newton-xyz/policy-core";
+import { vaultsfyi } from "@newton-xyz/policy-packs/vaultsfyi";
+import { chainalysis } from "@newton-xyz/policy-packs/chainalysis";
+import { parseAbi } from "viem";
 
 // Builder reads getPolicyData() on-chain and aligns your modules to it. Pass
 // them in ANY order — defineComposite reorders to match the deployed array, so
@@ -149,14 +173,30 @@ const composite = await defineComposite({
 });
 
 // Encode the curator's per-module params — keyed by short pack id, validated
-// against each module's paramsSchema before bytes are emitted.
+// against each module's paramsSchema before bytes are emitted. The Rego in step 2
+// enforces only the APY cap, the score floor and the sanctions check; add a rule
+// and a probe for every other param you rely on.
 const policyParams = encodeCompositePolicyPack(composite, {
   vaultsfyi:   { apy_z_max: 4, risk_score_floor: 80, /* ... */ },
   chainalysis: { deny_on_sanctioned: true, /* ... */ },
 });
 
-await shield.setPolicyAddress("0xYOUR_COMPOSITE...");
-await shield.setPolicy(policyParams, expireAfter);
+// The Shield's owner binds the policy, then sets its params.
+const shieldAbi = parseAbi([
+  "function setPolicyAddress(address policy)",
+  "function setPolicy((bytes policyParams, uint32 expireAfter) policyConfig) returns (bytes32)",
+]);
+const shield = { address: shieldAddress, abi: shieldAbi } as const;
+const confirm = async (hash: `0x${string}`) => {
+  const { status } = await publicClient.waitForTransactionReceipt({ hash });
+  if (status !== "success") throw new Error(`${hash} reverted`);
+};
+await confirm(await walletClient.writeContract({
+  ...shield, functionName: "setPolicyAddress", args: ["0xYOUR_COMPOSITE..."],
+}));
+await confirm(await walletClient.writeContract({
+  ...shield, functionName: "setPolicy", args: [{ policyParams, expireAfter }],
+}));
 ```
 
 ### Per call: aggregated prepareQuery
@@ -180,7 +220,7 @@ If any module's `prepareQuery` rejects, the aggregated call fails fast with a `C
 Depositors (and your own integration tests) verify a deployed composite with `introspectComposite`. It walks the read path (`getPolicyAddress` → `getPolicyId` → `getPolicyConfig` → decode the manifest → `getPolicyData()` + `getWasmCid()` per module) and reports whether the manifest matches on-chain state:
 
 ```ts
-import { introspectComposite, getPolicyManifest } from "@newton-xyz/policy-pack-shared";
+import { introspectComposite, getPolicyManifest } from "@newton-xyz/policy-core";
 
 const report = await introspectComposite({ publicClient, shieldAddress });
 report.verification.onChainPolicyDataMatches;  // module addresses match, in order
@@ -197,37 +237,25 @@ Policy packs are an optional building block, not the only way. A control no publ
 
 What "custom" costs you that a published pack gives for free: you author and deploy your own `NewtonPolicyData` (the WASM oracle) and its Rego, exactly as the packs do. Steps 1-4 above are the same work, done by you for your oracle. What the SDK gives you is a safe way to describe that oracle to `defineComposite` so it composes without hand-rolling a fragile object.
 
-### Construct the module with `defineCustomModule`
+### Construct the module with `defineOracle`
 
-`defineCustomModule` builds a valid module object and validates it up front, so a mistake throws at construction with an actionable message instead of failing deep inside the composite build - or worse, fail-closed at attestation time:
+`defineOracle` builds a valid module object and validates it up front, so a mistake throws at construction with an actionable message instead of failing deep inside the composite build - or worse, fail-closed at attestation time:
 
 ```ts
-import { defineCustomModule, defineComposite } from "@newton-xyz/policy-pack-shared";
+import { defineOracle, defineComposite } from "@newton-xyz/policy-core";
 import { z } from "zod";
 
-const myLtvGate = defineCustomModule({
+const myLtvGate = defineOracle({
   // `<short-id>/<purpose>/<version>`. The short id (`bizantine_ltv`) namespaces
   // your oracle's output and params: `data.wasm.bizantine_ltv.*`,
-  // `data.params.bizantine_ltv.*`. It MUST be a Rego-dot-safe identifier
-  // (`^[a-z][a-z0-9_]*$` - snake_case, no hyphens/dots/uppercase: `data.params.a-b`
+  // `data.params.params.bizantine_ltv.*`. It MUST be a Rego-dot-safe identifier
+  // (`^[a-z][a-z0-9_]*$` - snake_case, no hyphens/dots/uppercase: `data.params.params.a-b`
   // parses in Rego as subtraction, not a key) and must NOT collide with a
   // published pack id.
   id: "bizantine_ltv/max-ltv/v1",
   paramsSchema: z.object({ max_ltv_bps: z.number() }),
   wasmArgsSchema: z.object({ position: z.string() }),
   secretsSchema: z.object({}),
-  // The raw params_schema.json your paramsSchema was generated from. REQUIRED for
-  // a custom module (a published pack's is optional because single-pack flows
-  // never read it) - the composite inlines it to pin the on-chain params
-  // envelope. Must be regorus-clean: no `$ref`, `format`, `oneOf`, `$schema`. Its
-  // property set MUST match `paramsSchema`'s fields (the zod gates SDK validation,
-  // this pins the on-chain schema; defineCustomModule reconciles the two and
-  // throws on a mismatch). Best practice: generate BOTH from one params_schema.json.
-  paramsJsonSchema: {
-    type: "object",
-    properties: { max_ltv_bps: { type: "integer", minimum: 0, maximum: 10000 } },
-    required: ["max_ltv_bps"],
-  },
   // Your deployed NewtonPolicyData, per (chainId, env). `{}` is valid if you
   // haven't deployed yet - the address is only needed when you compose/encode.
   deployments: {
@@ -238,18 +266,17 @@ const myLtvGate = defineCustomModule({
 });
 ```
 
-`defineCustomModule` rejects, at construction: a missing or non-object `paramsSchema`/`wasmArgsSchema`/`secretsSchema`; a missing `paramsJsonSchema`; a `paramsJsonSchema` that uses a JSON Schema keyword newton-rego can't parse (it runs the same check `defineComposite` would); an `id` whose derived short form is not a Rego-dot-safe identifier (`^[a-z][a-z0-9_]*$`) or collides with a published pack; a `paramsSchema`/`paramsJsonSchema` field-set mismatch (when `paramsSchema` is a `z.object`); and a malformed `deployments`/`metadata`.
+`defineOracle` derives the params JSON Schema from `paramsSchema`. It rejects, at construction: a missing schema; a `paramsSchema` whose derived JSON Schema uses a keyword newton-rego can't parse; an `id` whose short form is not a Rego-dot-safe identifier (`^[a-z][a-z0-9_]*$`); and malformed `deployments` or `metadata`.
 
 > Your oracle's `policy.rego` is NOT vetted the way a published pack's is. Run it through the regorus-builtin discipline before you ship: `opa test` green is necessary but NOT sufficient - `opa.*`, `http`, and `net` compile under `newton-cli`/`opa test` but are absent from the production regorus build (`newton-prover-avs`), so an oracle that uses them ships but fails-closed at attestation. Confirm every builtin your Rego calls is in the production regorus feature set before deploying.
 
-### Compose it with `allowUnknownPackIds: true`
+### Compose it with published packs
 
-`defineComposite` gates module short ids against `KNOWN_PACK_IDS` (the published packs) to catch typos like `vaultsfy`. Your custom short id isn't published, so tell the builder it's intentional with `allowUnknownPackIds: true` - that is the switch for custom modules. It relaxes ONLY the registry gate; every other check still runs (duplicate-short-id, and the on-chain `getPolicyData()` set-match + `getWasmCid()` identity against your deployed `NewtonPolicy`). Note the flag is composite-WIDE, not per-module: in a call mixing a custom module with published packs it also drops the typo guard for those published ids, so double-check their spelling (the on-chain `getPolicyData()` set-match is the backstop - a misspelled published id resolves to no oracle and throws `CompositeModuleSetMismatchError`):
+Pass it in `modules` like any pack. `defineComposite` matches modules to the on-chain `getPolicyData()` array by address: a different number of modules throws `PolicyDataLengthMismatchError`, and an address that isn't in the array throws `CompositeModuleSetMismatchError`. It doesn't check short ids, so make sure yours matches the one your Rego reads:
 
 ```ts
 const composite = await defineComposite({
   modules: [myLtvGate, vaultsfyi],   // custom + published, order-independent
-  allowUnknownPackIds: true,         // THE switch: lets the custom short id through
   chainId: "8453",
   env: "prod",
   publicClient,
@@ -257,16 +284,15 @@ const composite = await defineComposite({
 });
 ```
 
-Everything downstream is identical to the all-published case: `encodeCompositePolicyPack` validates your params against `myLtvGate.paramsSchema`, the aggregated `prepareQuery` runs your module's alongside the packs', and `introspectComposite` verifies your oracle's on-chain address + wasmCid the same way. Your Rego reads `data.wasm.bizantine-ltv.*` / `data.params.bizantine-ltv.*` exactly as it reads the published oracles.
+Everything downstream is identical to the all-published case: `encodeCompositePolicyPack` validates your params against `myLtvGate.paramsSchema`, the aggregated `prepareQuery` runs your module's alongside the packs', and `introspectComposite` verifies your oracle's on-chain address + wasmCid the same way. Your Rego reads `data.wasm.bizantine_ltv.*` / `data.params.params.bizantine_ltv.*` exactly as it reads the published oracles.
 
 ## Gotchas
 
-- **Params flat → namespaced.** The single biggest copy mistake. Each pack's standalone Rego uses `t := data.params` (flat); composites use `data.params.<short-id>`. Rewrite every params reference when you copy deny rules in.
+- **Params flat → namespaced.** The single biggest copy mistake. Each pack's standalone Rego uses `t := data.params` (flat); composites use `data.params.params.<short-id>`. Rewrite every params reference when you copy deny rules in.
 - **On-chain module order is load-bearing, but the SDK aligns to it for you.** The `--policy-data-address` flag order fixes the on-chain `getPolicyData()` array order, and `PolicyValidationLib.sol` enforces it on every execution. You do NOT have to pass `modules` to `defineComposite` in that same order — it reorders your array to match `getPolicyData()` automatically, so the emitted manifest is always position-correct. Only the **set** must agree; a module whose oracle isn't in the deployed policy throws `CompositeModuleSetMismatchError`.
 - **Fail closed by construction.** Don't write `default allow := true` or an `allow` that's just `count(deny) == 0` — an oracle error produces zero denies. Require the well-formedness probes.
-- **Short-pack-id uniqueness.** Two modules deriving the same short id (e.g. two versions of the same pack) make `data.params.<short-id>` ambiguous. `defineComposite` rejects this.
-- **Custom module short id must not shadow a published pack.** A custom `id` like `vaultsfyi/mine/v1` derives short id `vaultsfyi`, which would hijack the published pack's `data.wasm.vaultsfyi` / `data.params.vaultsfyi` namespace. `defineCustomModule` rejects any short id in `KNOWN_PACK_IDS`. Pick a distinct short id.
-- **`allowUnknownPackIds` is the custom-module switch, and it's opt-in.** Without it, a non-published short id throws `UnknownPackIdError` (typo safety for the published packs). Set it `true` only for the composite calls that intentionally include a custom module; it relaxes the registry gate alone, never the on-chain checks.
+- **Short-pack-id uniqueness.** Two modules deriving the same short id (e.g. two versions of the same pack) make `data.params.params.<short-id>` ambiguous. `defineComposite` rejects this.
+- **Custom module short id must not shadow a published pack.** A custom `id` like `vaultsfyi/mine/v1` derives short id `vaultsfyi`, which would hijack the published pack's `data.wasm.vaultsfyi` / `data.params.params.vaultsfyi` namespace. `defineOracle` does not reject this, so pick a short id that is not in `KNOWN_PACK_IDS`.
 - **Redeploy drift.** If a pack redeploys its `policyData` after you deployed your composite, your composite is still valid on-chain but `module.deployments` no longer matches. Pass `expectedPolicyDataAddresses` + `expectedWasmCids` to `defineComposite` to pin to the historical addresses. See [`define-composite-spec.md`](./define-composite-spec.md) § "historical pin".
 
 ## Reference

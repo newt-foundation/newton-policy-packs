@@ -7,8 +7,10 @@ Typed TypeScript bindings for the Newton **xerberus_common_cause** policy pack. 
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-xerberus_common_cause
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/xerberus_common_cause`.
 
 ## What's exported
 

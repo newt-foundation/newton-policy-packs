@@ -15,7 +15,7 @@ import { WasmArgsSchema } from "./wasm-args";
  * downgrade — a 3-of-5 Safe that owners have since reconfigured to 1-of-1 — before
  * the downgraded Safe gets used.
  *
- * Pass to `createShield(...)` from `@newton-xyz/newton-shield-sdk`. Encoding for the
+ * Pass to `definePolicy(...).with(...)` from `@newton-xyz/vaultkit`. Encoding for the
  * on-chain `policyParams` blob is handled by `encodePolicyParams` /
  * `decodePolicyParams` in `@newton-xyz/policy-core` (UTF-8 JSON, sorted keys) — not
  * per-pack.

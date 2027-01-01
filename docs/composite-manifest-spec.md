@@ -1,5 +1,7 @@
 # Composite policy manifest format — design spec
 
+> **Newton protocol 0.7:** this page describes composites from before 0.7, with one policy that reads several oracles. On 0.7 a Shield binds a set of policies instead, each with at most one oracle, so the TypeScript here doesn't work with `@newton-xyz/vaultkit` 3. For that version, see [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
+
 **Status:** Phase 1.5 implementation merged. Full byte-level spec. This is the byte-level spec for the composite-policy on-chain manifest written via `Shield.setPolicy(policyParams, expireAfter)`. Phase 1.5 of the composite rollout (NEWT-1541) — see [`composite-policies.md`](./composite-policies.md) for the surrounding rollout context.
 
 This spec answers: what bytes does `encodeCompositeParams(pack, params)` produce, and what does `decodeManifest(bytes)` reverse? It is the contract between three audiences:
@@ -100,14 +102,14 @@ Object keyed by **short pack id** (e.g. `"vaultsfyi"`, `"chainalysis"`) — the 
 }
 ```
 
-Each value is the params object the AVS host forwards to that module's WASM. The AVS-side merge is shallow per [NEWT-1516](https://linear.app/magiclabs/issue/NEWT-1516); the Rego sees `data.params.<short-pack-id>.<field>` after evaluation — plain dot notation, NOT bracket-on-slashes.
+Each value is the params object your Rego reads for that module. The WASM does not get it: its inputs come from `wasm_args`. The Rego sees `data.params.params.<short-pack-id>.<field>` — plain dot notation, NOT bracket-on-slashes.
 
 **Why short pack ids in `params` keys, but full module ids in `modules[].id`.** The two serve different purposes:
 
 - `modules[].id` carries the full `OracleModule.id` (e.g. `"vaultsfyi/risk-envelope/v1"`) — unambiguous traceability that survives multiple versions or purposes of the same pack. Depositor introspection cross-references `OracleModule.id` directly against published artifacts.
-- `params` keys use the short pack id derived via `shortPackIdFromModuleId(module.id)` (everything before the first `/`) — readable Rego access (`data.params.vaultsfyi.field`, matching `data.wasm.vaultsfyi.field`) and symmetric with the Phase 0 namespacing convention.
+- `params` keys use the short pack id derived via `shortPackIdFromModuleId(module.id)` (everything before the first `/`) — readable Rego access (`data.params.params.vaultsfyi.field`, matching `data.wasm.vaultsfyi.field`) and symmetric with the Phase 0 namespacing convention.
 
-The encoder (`encodeCompositeParams`) rejects packs where two modules derive the same short id — that would make `data.params.<shortId>` ambiguous in Rego. `KNOWN_PACK_IDS` mechanically enforces uniqueness across the published-pack universe.
+The encoder (`encodeCompositeParams`) rejects packs where two modules derive the same short id — that would make `data.params.params.<shortId>` ambiguous in Rego. `KNOWN_PACK_IDS` mechanically enforces uniqueness across the published-pack universe.
 
 `encodeCompositeParams` validates each `params[shortId]` against the corresponding module's `paramsSchema` (zod) before emitting bytes. Schema mismatch throws `CompositeParamsValidationError` with the offending module + zod issue list.
 

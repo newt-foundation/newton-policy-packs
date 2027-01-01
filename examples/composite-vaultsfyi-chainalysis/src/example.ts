@@ -72,7 +72,9 @@ export async function encodeParams() {
 			tvl_drawdown_24h_max_pct: 25,
 			tvl_drawdown_7d_max_pct: 50,
 			risk_score_floor: 80,
-			deny_on_allocation_change: true,
+			// turn on only if every call passes `previousAllocationHash` to vaultsfyi;
+			// without one the oracle reports "not changed"
+			deny_on_allocation_change: false,
 			deny_on_critical_flag: true,
 			deny_on_corrupted: true,
 		},
@@ -82,9 +84,9 @@ export async function encodeParams() {
 			risk_categories_blocklist: ["mixer", "stolen_funds", "ransomware"],
 		},
 	});
-	// → Hex bytes. Submit with:
-	//   await shield.setPolicyAddress(COMPOSITE_POLICY_ADDRESS);
-	//   await shield.setPolicy(bytes, expireAfter);
+	// → Hex bytes. The Shield owner submits them with
+	//   setPolicyAddress(COMPOSITE_POLICY_ADDRESS) on the Shield contract, then
+	//   setPolicy({ policyParams: bytes, expireAfter })
 }
 
 // ---------------------------------------------------------------------------

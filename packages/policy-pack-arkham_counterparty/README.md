@@ -7,8 +7,10 @@ Typed TypeScript bindings for the Newton **arkham_counterparty** policy pack. Ge
 ## Install
 
 ```bash
-pnpm add @newton-xyz/policy-pack-arkham_counterparty
+pnpm add @newton-xyz/policy-packs
 ```
+
+Import from `@newton-xyz/policy-packs/arkham_counterparty`.
 
 ## What's exported
 
