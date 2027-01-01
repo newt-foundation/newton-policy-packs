@@ -259,7 +259,7 @@ Partners and external developers integrating a new data service should follow th
 ## Reference
 
 - [Newton Developer Docs](https://docs.newton.xyz/developers/overview/core-concepts)
-- [Policy Lifecycle Guide](https://github.com/newt-foundation/newton-prover-avs/blob/main/bin/newton-cli/docs/policy-lifecycle.md)
+- [Policy Lifecycle Guide](https://github.com/newt-foundation/newton-prover-avs/blob/unified/main/bin/newton-cli/docs/policy-lifecycle.md)
 - [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md) — adding a new policy pack
 - [`docs/writing-composite-policies.md`](./docs/writing-composite-policies.md) — combining multiple oracles into one composite policy (developer how-to)
 - [`examples/composite-vaultsfyi-chainalysis/`](./examples/composite-vaultsfyi-chainalysis/) — complete copy-paste composite example
