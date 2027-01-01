@@ -12,6 +12,9 @@ curl -L cli.newton.xyz | sh && newtup
 
 # Check all deps are installed
 newton-cli doctor
+
+# The deploy steps need newton-cli 0.7.0 or later
+newton-cli --version
 ```
 
 If `doctor` reports missing packages:
@@ -26,17 +29,15 @@ npm install -g @bytecodealliance/jco @bytecodealliance/componentize-js @bytecode
 # 1. Clone and setup
 git clone <repo-url> && cd newton-policy-packs
 
-# 2. Export config — newton-cli does NOT auto-load these from ~/.newton/newton-cli.toml.
-#    Pull the values out of ~/.newton/newton-cli.toml manually:
-export PRIVATE_KEY="0x..."
+# 2. Set the signing key, RPC endpoint and chain. The CLI reads these from the
+#    environment, not from ~/.newton/newton-cli.toml. Type the key at the
+#    prompt so it stays out of your shell history.
+read -rs PRIVATE_KEY && export PRIVATE_KEY
 export RPC_URL="https://eth-sepolia.g.alchemy.com/v2/..."
 export CHAIN_ID=11155111
-export PINATA_JWT="eyJ..."
-export PINATA_GATEWAY="https://orange-useful-booby-460.mypinata.cloud"
 
-# 3. Build — pass --disable flags or the WASM will import wasi:http/types
-#    (rejected at runtime). Each pack ships a pre-built dist/policy.wasm so this
-#    step is only needed when you change policy.js.
+# 3. Build the WASM. dist/policy.wasm is not in git. Pass the --disable flags
+#    or the WASM will import wasi:http/types, which the runtime rejects.
 jco componentize ./vaultsfyi/policy.js \
   --wit ./vaultsfyi/newton-provider.wit \
   -n newton-provider \
@@ -52,40 +53,45 @@ newton-cli policy simulate \
   --entrypoint vault_risk_rating.allow \
   --wasm-file ./vaultsfyi/dist/policy.wasm
 
-# 5. Deploy — three separate steps. Capture all output in deployment.log.
-exec > >(tee -a vaultsfyi/deployment.log) 2>&1
-
-# 5a. Upload to IPFS, write dist/policy_cids.json
-newton-cli policy-files generate-cids \
+# 5. Upload the files in dist/ to the gateway and write their CIDs to a manifest
+newton-cli policy-files upload-cids \
   -d ./vaultsfyi/dist \
   --entrypoint vault_risk_rating.allow \
   --secrets-schema-file ./vaultsfyi/secrets_schema.json \
   -o ./vaultsfyi/dist/policy_cids.json
 
-# 5b. Deploy PolicyData contract — note the address it prints
-newton-cli policy-data deploy \
-  --policy-cids ./vaultsfyi/dist/policy_cids.json
-
-# 5c. Deploy Policy contract bound to the PolicyData address
+# 6. Deploy the policy. It prints the address to bind to your client.
 newton-cli policy deploy \
   --policy-cids ./vaultsfyi/dist/policy_cids.json \
-  --policy-data-address 0x<from-step-5b> \
   --policy-file ./vaultsfyi/policy.rego
 ```
 
+One `NewtonPolicy` contract holds both the Rego rules and the CID of the WASM oracle. There is no separate PolicyData contract to deploy.
+
+To use a pack's published WASM instead of your own build, skip step 3, leave `dist/policy.wasm` out of `dist/`, and set the manifest's `wasmCid` between steps 5 and 6:
+
+```bash
+WASM_CID=$(jq -r '.packs.vaultsfyi["11155111"].prod.wasmCid' deployments.json)
+jq --arg cid "$WASM_CID" '.wasmCid = $cid' ./vaultsfyi/dist/policy_cids.json > cids.tmp \
+  && mv cids.tmp ./vaultsfyi/dist/policy_cids.json
+```
+
+Each gateway environment has its own file store, and the WASM must already be in the one you deploy for. If you are not sure it is, build and upload it yourself.
+
 ### Common pitfalls
 
-- **`component imports instance wasi:http/types@0.2.10`** at simulate/eval time → WASM was built without `--disable http --disable random --disable fetch-event --disable stdio`. Rebuild and redeploy. The error always names the failing PolicyData address — verify it matches your latest deployment.
-- **`private_key is required` / `rpc_url is required`** → the CLI is not reading `~/.newton/newton-cli.toml`'s `[signer]` / `eth_rpc_url`. Export `PRIVATE_KEY`, `RPC_URL`, `CHAIN_ID` as env vars.
-- **Pinata gateway returns 403 for your CID** → `generate-cids` ran without `PINATA_JWT` set and uploaded via the Newton IPFS proxy (not pinned to your Pinata account). Re-pin the file directly with `curl -X POST https://api.pinata.cloud/pinning/pinFileToIPFS -H "Authorization: Bearer $PINATA_JWT" -F "file=@./<path>" -F 'pinataOptions={"cidVersion":1}'` — same CID, no redeploy needed.
+- **`component imports instance wasi:http/types@0.2.10`** at simulate or evaluation time: the WASM was built without `--disable http --disable random --disable fetch-event --disable stdio`. Rebuild, upload and deploy again, then bind the new policy address.
+- **`private_key is required` / `rpc_url is required`**: export `PRIVATE_KEY`, `RPC_URL` and `CHAIN_ID`. The CLI does not read a key from `~/.newton/newton-cli.toml`; never store one there.
+- **`No wasmCid in policy_cids.json`**: `dist/policy.wasm` was missing when you ran `upload-cids`. The CLI warns and deploys a policy with no oracle, so build the WASM or set `wasmCid`, then deploy again.
+- **`unrecognized subcommand 'generate-cids'` or `'policy-data'`**: those commands were removed in newton-cli 0.7. Use the steps above.
 
-## After Deploying
-
-The above only registers the Policy + PolicyData contracts. To wire them into a vault you also need to register a PolicyClient, bind the policy, set params, and (for packs that read API keys) upload encrypted secrets. See [OPERATING.md](./OPERATING.md).
+These steps only deploy the policy. To use it in a vault you also register a PolicyClient, bind the policy with its params, and, for packs that read API keys, upload encrypted secrets. See [OPERATING.md](./OPERATING.md).
 
 ## Deployed addresses
 
-The canonical **PolicyData** (oracle) address + `wasmCid` for every pack on every chain lives in [`deployments.json`](./deployments.json). A pack ships a reusable oracle, not a blessed `NewtonPolicy` — there is no per-pack `policy` address. Curators deploy their own `NewtonPolicy` (single-pack or composite) referencing these `policyData` addresses; see [`docs/writing-composite-policies.md`](./docs/writing-composite-policies.md). Update `deployments.json` as part of every oracle redeploy — the dashboard, OPERATING.md, and per-pack READMEs all read from this file.
+[`deployments.json`](./deployments.json) lists the published `wasmCid` of every pack on every chain. Take the `wasmCid` from there when you deploy a policy that reuses a pack's oracle.
+
+The `policyData` addresses in the same file are oracle contracts from before protocol 0.7. They are not policies, so do not pass them to `policy-client set-policies`; deploy your own policy and bind that address. To gate one action on several packs, deploy one policy per pack and bind them together as a set. See [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
 
 ## Creating a New Policy
 
@@ -95,21 +101,20 @@ There's no scaffold subcommand. Copy an existing pack and rename the Rego packag
 cp -r vaultsfyi my_policy
 # edit my_policy/policy.js, policy.rego (rename `package vault_risk_rating` → `package my_policy`),
 # params_schema.json, policy_metadata.json, policy_data_metadata.json, README.md,
-# secrets_schema.json (or delete + drop --secrets-schema-file from the deploy command)
-# then run the build + 5-step deploy from Quick Start.
+# secrets_schema.json (or delete it and drop --secrets-schema-file from the upload command),
+# copy policy.rego, params_schema.json and policy_metadata.json into my_policy/dist/,
+# then run the build and deploy steps from Quick Start.
 ```
 
 ## Environment Setup
 
-`~/.newton/newton-cli.toml` (created by `newtup`) is the source of truth for chain id, signer, RPC, and Pinata creds — but the current CLI does **not** auto-load it. Export the values as env vars before deploying:
+Export these before deploying. The CLI does not read them from `~/.newton/newton-cli.toml`:
 
 | Variable | Description |
 |----------|-------------|
 | `CHAIN_ID` | Target chain (`11155111` for Sepolia, `1` for mainnet) — **required** |
 | `RPC_URL` | Ethereum RPC endpoint — **required** for any deploy step |
 | `PRIVATE_KEY` | Deployer wallet private key (0x-prefixed) — **required** for any deploy step |
-| `PINATA_JWT` | Pinata IPFS token — **strongly recommended**; without it, IPFS uploads fall back to the Newton proxy and won't be pinned to your Pinata account |
-| `PINATA_GATEWAY` | Pinata gateway URL |
 
 The `.env.prod` file is a starter template — it is **not** auto-sourced by the CLI. Either `source .env` yourself or export the values directly.
 
@@ -178,7 +183,7 @@ Pass these to `newton-cli policy simulate` via `--wasm-args`, `--policy-params-d
 
 ## Included Policies
 
-Each pack is a single-gate primitive. They compose — operators run multiple gates per deposit by configuring more than one PolicyClient.
+Each pack is a single-gate primitive. They compose: bind several policies to one PolicyClient, and it allows an action only when every policy allows it.
 
 ### vaultsfyi
 
@@ -261,7 +266,7 @@ Partners and external developers integrating a new data service should follow th
 - [Newton Developer Docs](https://docs.newton.xyz/developers/overview/core-concepts)
 - [Policy Lifecycle Guide](https://github.com/newt-foundation/newton-prover-avs/blob/unified/main/bin/newton-cli/docs/policy-lifecycle.md)
 - [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md) — adding a new policy pack
-- [`docs/writing-composite-policies.md`](./docs/writing-composite-policies.md) — combining multiple oracles into one composite policy (developer how-to)
-- [`examples/composite-vaultsfyi-chainalysis/`](./examples/composite-vaultsfyi-chainalysis/) — complete copy-paste composite example
-- [`docs/composite-policies.md`](./docs/composite-policies.md) — composite architecture + the AVS multi-PolicyData mechanism
+- [`docs/writing-composite-policies.md`](./docs/writing-composite-policies.md) — combining multiple oracles into one composite policy (before protocol 0.7)
+- [`examples/composite-vaultsfyi-chainalysis/`](./examples/composite-vaultsfyi-chainalysis/) — complete composite example (before protocol 0.7)
+- [`docs/composite-policies.md`](./docs/composite-policies.md) — composite architecture (before protocol 0.7)
 - [`OPERATING.md`](./OPERATING.md) — post-deploy lifecycle (PolicyClient + secrets)

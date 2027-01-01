@@ -9,7 +9,7 @@ If you're a vault curator wanting to *consume* an existing pack, you don't need 
 ## Prerequisites
 
 - Read [`README.md`](../README.md) for the repo overview and the single-pack deploy flow.
-- Read [`OPERATING.md`](../OPERATING.md) for the post-deploy lifecycle (the curator-side dance — secrets, `set-policy-params`, `policy-client` registration). You don't operate this; the curator does. But knowing the shape clarifies what your pack needs to expose.
+- Read [`OPERATING.md`](../OPERATING.md) for the post-deploy lifecycle (the curator-side dance — secrets, `set-policies`, `policy-client` registration). You don't operate this; the curator does. But knowing the shape clarifies what your pack needs to expose.
 - Skim an existing pack — `vaultsfyi/` is the most fleshed-out reference, `webacy/` is the simplest single-API-key pack.
 - Skim [`docs/composite-policies.md`](./composite-policies.md) — composites are how curators stack multiple packs; your pack should be composable from day one.
 
