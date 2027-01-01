@@ -79,7 +79,7 @@ deny contains "chainalysis:high_risk" if {
 }
 
 # Without a screening result, is_high_risk is false and risk_categories is empty. A
-# result with no risk level is not a usable one.
+# result without a known risk level is not a usable one.
 deny contains "chainalysis:screening_unavailable" if {
 	screening_required
 	not screening_ok
@@ -87,7 +87,7 @@ deny contains "chainalysis:screening_unavailable" if {
 
 screening_ok if {
 	ca.screening_available == true
-	is_string(ca.risk_score)
+	lower(ca.risk_score) in {"low", "medium", "high", "severe"}
 }
 
 screening_required if cap.deny_on_high_risk_category

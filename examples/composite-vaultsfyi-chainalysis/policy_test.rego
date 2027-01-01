@@ -190,9 +190,11 @@ test_deny_when_screening_is_unavailable if {
 	not vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
 }
 
-test_deny_when_screening_has_no_risk_level if {
-	d := wasm_with("chainalysis", {"risk_score": null})
-	not vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
+test_deny_when_screening_has_no_known_risk_level if {
+	every level in [null, "", "unknown", 1] {
+		d := wasm_with("chainalysis", {"risk_score": level})
+		not vaultsfyi_chainalysis_gate.allow with data.params as manifest_params with data.wasm as d
+	}
 }
 
 test_screening_is_optional_when_only_sanctions_are_checked if {

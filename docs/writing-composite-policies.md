@@ -187,13 +187,16 @@ const shieldAbi = parseAbi([
   "function setPolicy((bytes policyParams, uint32 expireAfter) policyConfig) returns (bytes32)",
 ]);
 const shield = { address: shieldAddress, abi: shieldAbi } as const;
-const hash = await walletClient.writeContract({
+const confirm = async (hash: `0x${string}`) => {
+  const { status } = await publicClient.waitForTransactionReceipt({ hash });
+  if (status !== "success") throw new Error(`${hash} reverted`);
+};
+await confirm(await walletClient.writeContract({
   ...shield, functionName: "setPolicyAddress", args: ["0xYOUR_COMPOSITE..."],
-});
-await publicClient.waitForTransactionReceipt({ hash });
-await walletClient.writeContract({
+}));
+await confirm(await walletClient.writeContract({
   ...shield, functionName: "setPolicy", args: [{ policyParams, expireAfter }],
-});
+}));
 ```
 
 ### Per call: aggregated prepareQuery

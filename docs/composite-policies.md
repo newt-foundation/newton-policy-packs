@@ -139,7 +139,7 @@ Notes:
 
 - Each pack's reference `policy.rego` (e.g. [`vaultsfyi/policy.rego`](../vaultsfyi/policy.rego), [`chainalysis/policy.rego`](../chainalysis/policy.rego)) is the starting template for the deny rules over THAT module's outputs. The bundled per-pack templates already reference `data.wasm.<pack-id>.<field>` (e.g. `v := data.wasm.vaultsfyi`) so copy-as-is into a composite works.
 - Errors are namespaced too (post-Phase-0). `data.wasm.vaultsfyi.error` is set when vaultsfyi's WASM hit an exception; you decide whether to deny on it. The bundled per-pack reference Rego documents each module's error semantics.
-- `encodeCompositePolicyPack` rejects a params key that no module covers. Write a composite-wide value as a constant in the Rego, or declare a `policyParamsSchema` and pass the values under `_policy`.
+- Write a composite-wide value as a constant in the Rego. By default `encodeCompositePolicyPack` rejects a params key that no module covers.
 
 Run `opa test` against your Rego before deploying:
 
