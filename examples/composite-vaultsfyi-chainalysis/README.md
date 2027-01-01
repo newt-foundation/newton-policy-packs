@@ -32,6 +32,8 @@ At eval time the AVS runs both WASMs, merges their outputs into one `data.wasm` 
 
 Each oracle's output lives under its short pack id (`data.wasm.vaultsfyi.*`, `data.wasm.chainalysis.*` — the Phase 0 namespacing). Params live under their short id inside the manifest's `params` slice, and the AVS injects the on-chain `policyParams` bytes verbatim as `data.params` (no manifest unwrap), so the Rego reads curator params at the DOUBLED path `data.params.params.vaultsfyi.*`. The deny rules are copied from each pack's standalone `policy.rego`; the only rewrite is the params side from flat `data.params` to `data.params.params.<short-id>`. Reading the single `data.params.<short-id>` yields undefined and fails the gate open.
 
+The composite adds one check the standalone packs lack: with a high-risk check on, it denies unless address screening returned a known risk level. Keep `screening_ok` if you adapt it.
+
 `allow` is **fail-closed**: it requires both oracles' fields to be well-formed AND zero denies, so an oracle error payload (`{"vaultsfyi": {"error": "..."}}`) can't fail open.
 
 ```bash

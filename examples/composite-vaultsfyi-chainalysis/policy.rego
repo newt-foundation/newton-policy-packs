@@ -87,6 +87,7 @@ deny contains "chainalysis:screening_unavailable" if {
 
 screening_ok if {
 	ca.screening_available == true
+	is_string(ca.risk_score)
 	lower(ca.risk_score) in {"low", "medium", "high", "severe"}
 }
 
