@@ -18,8 +18,8 @@
 #
 # Requires .env.deploy.local.<env> with PRIVATE_KEY and RPC_URL_<chainId>.
 #
-# Mainnet gate (frozen rule 6): chain ids 1 (Ethereum) and 8453 (Base) are
-# refused unless --allow-mainnet is passed AND NEWTON_ALLOW_MAINNET_DEPLOY=1
+# Mainnet gate (frozen rule 6): every chain except Sepolia (11155111) and
+# Base Sepolia (84532) is refused unless --allow-mainnet is passed AND NEWTON_ALLOW_MAINNET_DEPLOY=1
 # AND NEWTON_ALLOW_MAINNET_DEPLOY_FLAG=1. Three distinct signals, defense
 # in depth across CLI flag and two env vars.
 
@@ -87,8 +87,8 @@ if ! pkg=$(resolve_pkg "$pack"); then
   exit 2
 fi
 
-# Mainnet deploy gate. Pre-audit, both Ethereum mainnet (1) and Base mainnet
-# (8453) are off-limits. The Shield contract is non-upgradeable and any
+# Mainnet deploy gate. Pre-audit, every chain except the two testnets is
+# off-limits, so a mainnet that newton-cli adds later is gated too. The Shield contract is non-upgradeable and any
 # mainnet deploy is irreversible, so failing closed here is the only safe
 # default.
 #
@@ -104,11 +104,12 @@ fi
 # explicit acknowledgement. Preserves the two-env-var contract from PR #57
 # across the pre-PR-#60 script split (now collapsed into one deploy.sh).
 case "$chain_id" in
-  1|8453)
+  11155111|84532) ;;
+  *)
     if [[ "$allow_mainnet" -ne 1 ]] || \
        [[ "${NEWTON_ALLOW_MAINNET_DEPLOY:-}" != "1" ]] || \
        [[ "${NEWTON_ALLOW_MAINNET_DEPLOY_FLAG:-}" != "1" ]]; then
-      echo "ERROR: chain $chain_id is mainnet — refusing to deploy. Mainnet requires ALL THREE:" >&2
+      echo "ERROR: chain $chain_id is not a supported testnet — refusing to deploy. Mainnet requires ALL THREE:" >&2
       echo "       --allow-mainnet (CLI), NEWTON_ALLOW_MAINNET_DEPLOY=1 (env), NEWTON_ALLOW_MAINNET_DEPLOY_FLAG=1 (env)." >&2
       echo "       Mainnet deploys are gated on the Shield audit (NEWT-1419) clearing. Until then, only testnets (11155111, 84532) are allowed." >&2
       exit 2
@@ -138,11 +139,20 @@ if [[ -z "$RPC_URL" ]]; then
   echo "       add a line: $rpc_var=https://… for chain $chain_id" >&2
   exit 1
 fi
+# The log redaction matches on the scheme, so a URL without one could leak its key.
+if ! [[ "$RPC_URL" =~ ^https?:// ]]; then
+  echo "ERROR: $rpc_var must start with http:// or https://" >&2
+  exit 1
+fi
 export RPC_URL
 export CHAIN_ID="$chain_id"
 export DEPLOYMENT_ENV="$env"
 
 : "${PRIVATE_KEY:?PRIVATE_KEY missing from $env_file}"
+
+snapshot="./$pack/dist/last_deploy.json"
+# If this deploy fails, sync must not pick up the previous one.
+rm -f "$snapshot"
 
 ./scripts/upload.sh "$pack" --env "$env" --chain "$chain_id" --env-file "$env_file"
 cids="./$pack/dist/policy_cids.json"
@@ -170,7 +180,7 @@ run() {
 }
 
 echo "=== $(date) :: $pack policy deploy ($env/$chain_id) ===" | tee -a "$log"
-run newton-cli policy deploy --policy-cids "$cids" --policy-file "./$pack/dist/policy.rego"
+run newton-cli policy deploy --policy-cids "$cids"
 
 POLICY_ADDR=$(grep -Eo "Policy deployed successfully at address: 0x[a-fA-F0-9]{40}" "$LAST_RUN_OUT" | awk '{print $NF}')
 if [[ -z "${POLICY_ADDR:-}" ]]; then
@@ -187,7 +197,6 @@ echo "$pack POLICY=$POLICY_ADDR" | tee -a "$log"
 # protection).
 deployed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 git_commit=$(git rev-parse HEAD 2>/dev/null || echo "")
-snapshot="./$pack/dist/last_deploy.json"
 node - "$pack" "$pkg" "$CHAIN_ID" "$DEPLOYMENT_ENV" "$POLICY_ADDR" \
   "$cids" "$deployed_at" "$git_commit" "$snapshot" <<'NODE'
 const fs = require("fs");

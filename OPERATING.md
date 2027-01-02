@@ -196,7 +196,7 @@ Before running any of the above on behalf of a user, confirm these inputs (don't
 
 1. **Chain** — the target chain id (e.g. mainnet `1`, Base `8453`, Sepolia `11155111`, Base Sepolia `84532`). Must match `CHAIN_ID` and the network behind `RPC_URL`.
 2. **PolicyClient address** — the user's deployed `PolicyClient` contract (0x-prefixed). Distinct from the policy address.
-3. **Policy address** — the user's own deployed `NewtonPolicy`, from their `newton-cli policy deploy` output. Not a `policyData` address from `deployments.json`, and not an address from `<pack>/deployment.log`.
+3. **Policy address** — the user's own deployed `NewtonPolicy`, from their `newton-cli policy deploy` output, or the `policy` address of an entry in `deployments.json`. Not the `policyData` address of an entry without `policy`, and not an address from `<pack>/deployment.log`.
 4. **Registry address** — look up from [Newton contract-addresses docs](https://docs.newton.xyz/developers/reference/contract-addresses) per chain. Never invent.
 5. **Signer** — owner of the `PolicyClient`. Verify that the address of `PRIVATE_KEY` matches before running owner-only commands (`set-policies`, `deactivate`, `transfer-ownership`).
 6. **Per-pack secret names** — always re-verify with `grep -n 'secret("' <pack>/policy.js` before writing `secrets.json`. The table in this doc may drift behind code changes.

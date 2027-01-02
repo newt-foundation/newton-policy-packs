@@ -1,5 +1,7 @@
 # Contributing a Newton Policy Pack
 
+> **Newton protocol 0.7:** the `NewtonPolicyData` contract and the `pnpm run upload` and `pnpm run deploy` steps below are from before 0.7. Those scripts call commands that newton-cli 0.7.7 and later no longer have. To deploy a policy on 0.7, follow the [Quick Start](../README.md#quick-start).
+
 This guide is for partners and external developers integrating a new data service (KYC, risk feeds, oracle data, on-chain monitoring, etc.) as a Newton Policy Pack.
 
 A "policy pack" ships a WASM oracle, a reference `policy.rego`, the typed bindings, and a `NewtonPolicy` deployed from the two. Curators bind that policy to their vault with their own params, or deploy their own copy of it, and your service participates in the deny/allow decision for every gated transaction.
@@ -44,7 +46,7 @@ A pack is a top-level directory at the repo root (e.g. `<your-service>/`). The c
 | `wasm_args_schema.json` | JSON Schema for the per-call inputs the AVS forwards to your WASM. | You |
 | `secrets_schema.json` | JSON Schema for the API keys your `policy.js` reads via `secret(...)`. Empty object if your service is keyless. | You |
 | `policy_metadata.json` | Pack identity (name, version, author, link, description). | You |
-| `policy_data_metadata.json` | WASM artifact identity (name, version, author, link, description). | You |
+| `policy_data_metadata.json` | WASM artifact identity (name, version, author, link, description). The publish scripts no longer upload it. | You |
 | `newton-provider.wit` | WIT interface — copy verbatim from any other pack. Don't modify. | Shared |
 | `dist/policy.wasm` | Built WASM. Gitignored — `pnpm run deploy` rebuilds it. | Generated |
 | `dist/policy_cids.json` | CIDs of the WASM, Rego and schemas. Written by `upload.sh`. | Generated |
@@ -373,7 +375,7 @@ pnpm run deploy <your-pack> --env prod --chain 84532
 pnpm run deploy:sync --env prod
 ```
 
-Deploying the same files from the same account twice fails with `Create2Failed`, because that policy already exists at that address. The Rego and WASM of a deployed policy cannot be changed; a new version gets a new address.
+Deploying the same files from the same account twice fails with `Create2Failed`, because that policy already exists at that address. If a deploy landed but the script failed before writing `last_deploy.json`, find the address with `getAllPoliciesByOwner(<deployer>)` on the policy factory and add the entry to `deployments.json` by hand. The Rego and WASM of a deployed policy cannot be changed; a new version gets a new address.
 
 ### 8. Open the deploy PR (with the changeset for npm publish)
 

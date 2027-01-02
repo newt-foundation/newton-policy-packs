@@ -73,6 +73,12 @@ fi
 # shellcheck disable=SC1090
 set -a; . "$env_file"; set +a
 : "${PRIVATE_KEY:?PRIVATE_KEY missing from $env_file}"
+# newton-cli lets GATEWAY_URL override --env and --chain, and also reads it from these two files.
+if [[ -n "${GATEWAY_URL+set}" ]] || grep -qsE '^[[:space:]]*(export[[:space:]]+)?GATEWAY_URL[[:space:]]*=' .env "$HOME/.newton/.env"; then
+  echo "ERROR: GATEWAY_URL is set in the shell, $env_file, .env or ~/.newton/.env." >&2
+  echo "       It would send the upload to a different gateway than --env $env --chain $chain_id. Remove it." >&2
+  exit 1
+fi
 export CHAIN_ID="$chain_id"
 export DEPLOYMENT_ENV="$env"
 
@@ -135,8 +141,8 @@ else
   echo "=== $(date) :: $pack policy.wasm is up-to-date (cache stamp matches) — reusing ===" | tee -a "$log"
 fi
 
-# upload-cids reads these files from dist/, so mirror the sources there first. secrets_schema.json is deliberately NOT mirrored - it is passed
-# explicitly below via --secrets-schema-file.
+# upload-cids reads these files from dist/, so mirror the sources there first.
+# secrets_schema.json is deliberately NOT mirrored - it is passed explicitly below via --secrets-schema-file.
 echo "=== $(date) :: $pack sync source artifacts -> dist ===" | tee -a "$log"
 for f in policy.rego params_schema.json policy_metadata.json; do
   if [[ ! -f "./$pack/$f" ]]; then
@@ -147,8 +153,6 @@ for f in policy.rego params_schema.json policy_metadata.json; do
 done
 
 echo "=== $(date) :: $pack upload-cids ($env/$chain_id) ===" | tee -a "$log"
-# A failed upload must not leave an older manifest for deploy.sh to use.
-rm -f "./$pack/dist/policy_cids.json"
 run newton-cli policy-files upload-cids \
   -d "./$pack/dist" \
   --entrypoint "$pkg.allow" \

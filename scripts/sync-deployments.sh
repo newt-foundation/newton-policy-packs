@@ -13,8 +13,8 @@
 # The env arg is REQUIRED — `deployments.json` is keyed by (pack, chainId, env)
 # and there's no safe default. If a deploy run targeted Sepolia + stagef, pass
 # `--env stagef`. Each `<pack>/dist/last_deploy.json` snapshot is written by
-# deploy.sh and carries the chainId from the env file the deploy ran
-# against; the env axis here is the AVS-side environment that pairs with it.
+# deploy.sh and carries the chainId the deploy ran with; the env axis here is
+# the AVS-side environment that pairs with it.
 
 set -euo pipefail
 
@@ -81,7 +81,7 @@ for (const path of snapPaths) {
     continue;
   }
   if (!/^0x[0-9a-fA-F]{40}$/.test(s.policy || "") || !s.policyCids?.wasmCid || !s.policyCids?.policyCodeHash) {
-    missingPolicy.push(`${path} (needs \`policy\`, \`wasmCid\` and \`policyCodeHash\`; snapshots from before protocol 0.7 have no \`policy\`)`);
+    missingPolicy.push(`${path} (needs \`policy\`, \`wasmCid\` and \`policyCodeHash\`; a snapshot with no \`policy\` is from before protocol 0.7: delete it)`);
   }
   if (s.env !== env) {
     mismatches.push(`${path}: snapshot env="${s.env}" but --env="${env}"`);
@@ -94,7 +94,7 @@ if (mismatches.length || missingEnv.length || missingPolicy.length) {
   for (const m of missingPolicy) console.error(`  ${m}`);
   console.error();
   console.error("Refusing to merge — would corrupt deployments.json.");
-  console.error("Fix: re-run \`pnpm run deploy <pack> --env <correct-env> --chain <chainId>\`");
+  console.error("Fix for a wrong env: re-run \`pnpm run deploy <pack> --env <correct-env> --chain <chainId>\`");
   console.error("for the affected packs so their snapshot is rewritten under the right env,");
   console.error("then re-run \`pnpm run deploy:sync --env <correct-env>\`.");
   process.exit(2);
