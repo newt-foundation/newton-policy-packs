@@ -76,6 +76,8 @@ newton-cli policy-files upload-cids \
   --account owner
 
 # 6. Deploy the policy. It prints the address to bind to your client.
+#    The jq check stops a policy with no WASM oracle, which would deny everything.
+jq -e '.wasmCid // "" | length > 0' ./vaultsfyi/dist/policy_cids.json && \
 newton-cli policy deploy \
   --policy-cids ./vaultsfyi/dist/policy_cids.json \
   --policy-file ./vaultsfyi/policy.rego \
