@@ -30,7 +30,7 @@ npm install -g @bytecodealliance/jco @bytecodealliance/componentize-js @bytecode
 git clone <repo-url> && cd newton-policy-packs
 
 # 2. Set the RPC endpoint and chain
-export RPC_URL="https://eth-sepolia.g.alchemy.com/v2/..."
+export RPC_URL="https://ethereum-sepolia-rpc.publicnode.com"
 export CHAIN_ID=11155111
 ```
 
