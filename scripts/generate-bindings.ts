@@ -124,6 +124,8 @@ function rootCoreDevRange(): string {
 }
 
 interface DeploymentEntry {
+	// The pack's NewtonPolicy, also stored in `policyData`. Absent on pre-0.7 entries.
+	policy?: string;
 	policyData: string;
 	wasmCid: string;
 	// Superseded wasmCids for this cell, recorded by sync-deployments.sh on
@@ -335,7 +337,10 @@ export function filterPublishedEnvs(
 	for (const [chainId, byEnv] of Object.entries(perChain)) {
 		const publishedCells: Partial<Record<GatewayEnv, DeploymentEntry>> = {};
 		for (const [env, entry] of Object.entries(byEnv) as [GatewayEnv, DeploymentEntry][]) {
-			if (PUBLISHED_ENVS.has(env)) publishedCells[env] = entry;
+			if (!PUBLISHED_ENVS.has(env)) continue;
+			// policy-core's Deployment type has no `policy` field; `policyData` holds the same address.
+			const { policy: _policy, ...published } = entry;
+			publishedCells[env] = published;
 		}
 		if (Object.keys(publishedCells).length > 0) out[chainId] = publishedCells;
 	}

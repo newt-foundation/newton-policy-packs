@@ -81,7 +81,7 @@ Write a `policies.json` with one entry per policy. This one binds a policy deplo
 ]
 ```
 
-- `policy` is the address `newton-cli policy deploy` printed. Do not use a `policyData` address from `deployments.json`; those are oracle contracts from before protocol 0.7.
+- `policy` is the address `newton-cli policy deploy` printed. You can also use the `policy` address of an entry in `deployments.json`. If the entry has no `policy` field, its `policyData` address is an oracle contract from before protocol 0.7, so do not use it.
 - `params` must match the pack's `<pack>/params_schema.json`.
 - `expire_after` is the number of blocks an approval stays valid after the block it was evaluated at. It must be greater than 0. With several policies, the smallest value applies.
 
