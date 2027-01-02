@@ -10,7 +10,7 @@ Each pack lives in its own top-level directory (`balancer/`, `blockaid/`, `vault
 
 ## Key commands
 
-All commands use `newton-cli` directly. There is no `-p ./<pack>` shortcut anymore — deploy is two steps (upload, then deploy) and needs newton-cli 0.7.0 or later.
+All commands use `newton-cli` directly. Deploy is two steps (upload, then deploy) and needs newton-cli 0.7.7 or later.
 
 - `newton-cli doctor` — verify tooling (jco, opa, etc.) is installed
 - `newton-cli policy simulate ...` — test full policy (WASM + Rego); see flags below
@@ -35,15 +35,22 @@ Verify the build is clean: `jco print <name>/dist/policy.wasm | grep wasi:http` 
 The CLI does **not** read a key, `eth_rpc_url` or `[pinata]` from `~/.newton/newton-cli.toml`. Export these first, or the steps fail with `private_key is required` / `rpc_url is required`:
 
 ```bash
-read -rs PRIVATE_KEY && export PRIVATE_KEY   # type the key, so it stays out of shell history
 export RPC_URL="https://eth-sepolia.g.alchemy.com/v2/..."
 export CHAIN_ID=11155111
+```
+
+Type or paste the signing key after running this line. The command shows no prompt and waits silently, and the key stays out of your shell history:
+
+```bash
+read -rs PRIVATE_KEY && export PRIVATE_KEY
 ```
 
 Then:
 
 ```bash
-# 1. Upload the files in dist/ to the gateway, write dist/policy_cids.json
+# 1. Copy the policy files into dist/, upload them to the gateway, write dist/policy_cids.json
+mkdir -p ./<name>/dist
+cp ./<name>/{policy.rego,params_schema.json,policy_metadata.json} ./<name>/dist/
 newton-cli policy-files upload-cids \
   -d ./<name>/dist \
   --entrypoint <package_name>.allow \
@@ -105,8 +112,7 @@ newton-cli policy simulate \
 
 ## Environment
 
-- `~/.newton/newton-cli.toml` — optional CLI config. Never store a key in it
-- `.env.prod` — starter env template; copy to `.env` if you want env-var-based overrides
+- `~/.newton/newton-cli.toml` — needed by most `policy-client` commands (see [OPERATING.md](./OPERATING.md)). Never store a key in it
 - `<name>/configs/` (gitignored) — `wasm_args.json`, `params.json`, `intent.json` for local simulation; auto-resolved by `policy simulate -p`
 
 ## Conventions

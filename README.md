@@ -13,7 +13,7 @@ curl -L cli.newton.xyz | sh && newtup
 # Check all deps are installed
 newton-cli doctor
 
-# The deploy steps need newton-cli 0.7.0 or later
+# The deploy steps need newton-cli 0.7.7 or later. Run `newtup` to update.
 newton-cli --version
 ```
 
@@ -29,13 +29,18 @@ npm install -g @bytecodealliance/jco @bytecodealliance/componentize-js @bytecode
 # 1. Clone and setup
 git clone <repo-url> && cd newton-policy-packs
 
-# 2. Set the signing key, RPC endpoint and chain. The CLI reads these from the
-#    environment, not from ~/.newton/newton-cli.toml. Type the key at the
-#    prompt so it stays out of your shell history.
-read -rs PRIVATE_KEY && export PRIVATE_KEY
+# 2. Set the RPC endpoint and chain
 export RPC_URL="https://eth-sepolia.g.alchemy.com/v2/..."
 export CHAIN_ID=11155111
+```
 
+Type or paste the signing key after running this line. The command shows no prompt and waits silently, and the key stays out of your shell history:
+
+```bash
+read -rs PRIVATE_KEY && export PRIVATE_KEY
+```
+
+```bash
 # 3. Build the WASM. dist/policy.wasm is not in git. Pass the --disable flags
 #    or the WASM will import wasi:http/types, which the runtime rejects.
 jco componentize ./vaultsfyi/policy.js \
@@ -44,7 +49,8 @@ jco componentize ./vaultsfyi/policy.js \
   --disable http --disable random --disable fetch-event --disable stdio \
   -o ./vaultsfyi/dist/policy.wasm
 
-# 4. Simulate locally
+# 4. Simulate locally. configs/ is not in git: first write wasm_args.json,
+#    intent.json and params.json (see "Config Convention" below).
 newton-cli policy simulate \
   --wasm-args ./vaultsfyi/configs/wasm_args.json \
   --intent-json ./vaultsfyi/configs/intent.json \
@@ -53,7 +59,9 @@ newton-cli policy simulate \
   --entrypoint vault_risk_rating.allow \
   --wasm-file ./vaultsfyi/dist/policy.wasm
 
-# 5. Upload the files in dist/ to the gateway and write their CIDs to a manifest
+# 5. Copy the policy files into dist/, upload them to the gateway and write
+#    their CIDs to a manifest
+cp ./vaultsfyi/{policy.rego,params_schema.json,policy_metadata.json} ./vaultsfyi/dist/
 newton-cli policy-files upload-cids \
   -d ./vaultsfyi/dist \
   --entrypoint vault_risk_rating.allow \
@@ -68,7 +76,7 @@ newton-cli policy deploy \
 
 One `NewtonPolicy` contract holds both the Rego rules and the CID of the WASM oracle. There is no separate PolicyData contract to deploy.
 
-To use a pack's published WASM instead of your own build, skip step 3, leave `dist/policy.wasm` out of `dist/`, and set the manifest's `wasmCid` between steps 5 and 6:
+To use a pack's published WASM instead of your own build, skip steps 3 and 4, leave `dist/policy.wasm` out of `dist/`, and set the manifest's `wasmCid` between steps 5 and 6:
 
 ```bash
 WASM_CID=$(jq -r '.packs.vaultsfyi["11155111"].prod.wasmCid' deployments.json)
@@ -83,40 +91,38 @@ Each gateway environment has its own file store, and the WASM must already be in
 - **`component imports instance wasi:http/types@0.2.10`** at simulate or evaluation time: the WASM was built without `--disable http --disable random --disable fetch-event --disable stdio`. Rebuild, upload and deploy again, then bind the new policy address.
 - **`private_key is required` / `rpc_url is required`**: export `PRIVATE_KEY`, `RPC_URL` and `CHAIN_ID`. The CLI does not read a key from `~/.newton/newton-cli.toml`; never store one there.
 - **`No wasmCid in policy_cids.json`**: `dist/policy.wasm` was missing when you ran `upload-cids`. The CLI warns and deploys a policy with no oracle, so build the WASM or set `wasmCid`, then deploy again.
-- **`unrecognized subcommand 'generate-cids'` or `'policy-data'`**: those commands were removed in newton-cli 0.7. Use the steps above.
+- **`unrecognized subcommand 'generate-cids'` or `'policy-data'`**: those commands were removed by newton-cli 0.7.7. Use the steps above.
+- **`unrecognized subcommand 'upload-cids'`**: your CLI is older than 0.7.7. Run `newtup` to update it.
 
 These steps only deploy the policy. To use it in a vault you also register a PolicyClient, bind the policy with its params, and, for packs that read API keys, upload encrypted secrets. See [OPERATING.md](./OPERATING.md).
 
 ## Deployed addresses
 
-[`deployments.json`](./deployments.json) lists the published `wasmCid` of every pack on every chain. Take the `wasmCid` from there when you deploy a policy that reuses a pack's oracle.
+[`deployments.json`](./deployments.json) lists the published `wasmCid` of each pack by chain and environment. Packs that are not in the file have no published WASM, so build it yourself. Take the `wasmCid` from there when you deploy a policy that reuses a pack's oracle.
 
 The `policyData` addresses in the same file are oracle contracts from before protocol 0.7. They are not policies, so do not pass them to `policy-client set-policies`; deploy your own policy and bind that address. To gate one action on several packs, deploy one policy per pack and bind them together as a set. See [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
 
 ## Creating a New Policy
 
-There's no scaffold subcommand. Copy an existing pack and rename the Rego package:
+Copy an existing pack and rename the Rego package:
 
 ```bash
 cp -r vaultsfyi my_policy
 # edit my_policy/policy.js, policy.rego (rename `package vault_risk_rating` → `package my_policy`),
 # params_schema.json, policy_metadata.json, policy_data_metadata.json, README.md,
 # secrets_schema.json (or delete it and drop --secrets-schema-file from the upload command),
-# copy policy.rego, params_schema.json and policy_metadata.json into my_policy/dist/,
 # then run the build and deploy steps from Quick Start.
 ```
 
 ## Environment Setup
 
-Export these before deploying. The CLI does not read them from `~/.newton/newton-cli.toml`:
+Export these before deploying. The deploy commands do not read them from `~/.newton/newton-cli.toml`:
 
 | Variable | Description |
 |----------|-------------|
 | `CHAIN_ID` | Target chain (`11155111` for Sepolia, `1` for mainnet) — **required** |
 | `RPC_URL` | Ethereum RPC endpoint — **required** for any deploy step |
 | `PRIVATE_KEY` | Deployer wallet private key (0x-prefixed) — **required** for any deploy step |
-
-The `.env.prod` file is a starter template — it is **not** auto-sourced by the CLI. Either `source .env` yourself or export the values directly.
 
 ## Project Structure
 
@@ -140,7 +146,6 @@ newton-policy-packs/
 ├── xerberus_liquidity_exit/ # Position exit-time gate (Xerberus)
 ├── xerberus_what_if/      # Portfolio concentration and liquidity-delta gate (Xerberus)
 ├── xerberus_common_cause/ # Shared failure-mechanism gate (Xerberus)
-├── .env.prod              # Starter env template
 └── package.json           # jco build deps
 ```
 

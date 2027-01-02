@@ -1,16 +1,35 @@
 # Operating a Newton Policy
 
-This doc covers what comes after you deploy a policy: registering a `PolicyClient`, binding your policy and its params, and uploading encrypted API keys for the packs that need them. The commands need newton-cli 0.7.0 or later.
+This doc covers what comes after you deploy a policy: registering a `PolicyClient`, binding your policy and its params, and uploading encrypted API keys for the packs that need them. The commands need newton-cli 0.7.7 or later; run `newtup` to update.
 
 A pack ships a WASM oracle and a reference `policy.rego`. You deploy your own `NewtonPolicy` from them with the [Quick Start](./README.md#quick-start). To gate an action on several packs, deploy one policy per pack and bind them as a set. See [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
 
-Set the signing key, RPC endpoint and chain first. Type the key at the prompt so it stays out of your shell history:
+## Setup
+
+Set the RPC endpoint and chain:
 
 ```bash
-read -rs PRIVATE_KEY && export PRIVATE_KEY
 export RPC_URL="https://..."
 export CHAIN_ID=11155111
 ```
+
+Type or paste the signing key after running this line. The command shows no prompt and waits silently, and the key stays out of your shell history:
+
+```bash
+read -rs PRIVATE_KEY && export PRIVATE_KEY
+```
+
+Every `policy-client` command except `register` and `show` also needs a config file. If you have no `~/.newton/newton-cli.toml`, create it with this content:
+
+```toml
+eth_rpc_url = "https://..."
+gateway_url = "https://gateway.testnet.newton.xyz"
+
+[signer]
+private_key = ""
+```
+
+Use `https://gateway.newton.xyz` for mainnet chains. newton-cli 0.7.12 and earlier fail without the `[signer]` section, but no command reads the key from it, so leave it empty.
 
 ## Mental model
 
@@ -28,7 +47,7 @@ The registry address for a chain is in [Newton's contract addresses doc](https:/
 
 ## 1. Register your PolicyClient
 
-You need a deployed `PolicyClient` contract first (Solidity, out of scope here; see [Newton's smart contract integration guide](https://docs.newton.xyz/developers/guides/smart-contract-integration)). Log in, then register it. The command opens the Newton dashboard, where your logged-in wallet signs the transaction:
+You need a deployed `PolicyClient` contract first (Solidity, out of scope here; see [Newton's smart contract integration guide](https://docs.newton.xyz/developers/guides/smart-contract-integration)). Log in, then register it. The command opens the Newton dashboard, where your logged-in wallet signs the transaction. That wallet must be the owner of the `PolicyClient`, the same account as `PRIVATE_KEY`, or the transaction reverts with `NotClientOwner`:
 
 ```bash
 newton-cli login
