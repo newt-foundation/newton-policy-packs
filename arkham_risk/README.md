@@ -122,7 +122,7 @@ opa test ./arkham_risk/policy.rego ./arkham_risk/policy_test.rego ./arkham_risk/
 
 ## Deploy
 
-See the Quick Start in the [root README](../README.md). This pack ships a reusable **PolicyData oracle**, not a blessed `NewtonPolicy` — curators deploy their own policy (single-pack or composite) referencing the oracle address.
+This pack ships a WASM oracle and a reference `policy.rego`. Copy the Rego as the starting point for your own policy, adapt the deny rules to your vault, and deploy it with the [root README Quick Start](../README.md#quick-start). To combine it with other packs, deploy one policy per pack and bind them as a set; see [OPERATING.md](../OPERATING.md).
 
 ## Deployments
 

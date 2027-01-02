@@ -1,26 +1,23 @@
 #!/usr/bin/env bash
-# Build a single pack's WASM and upload its files to IPFS via Pinata.
+# Build a single pack's WASM and upload its files to one environment's gateway.
 # Writes <pack>/dist/{policy.wasm, policy.wasm.stamp, policy_cids.json}.
-# No on-chain calls. No env / chain selection.
+# No onchain calls.
 #
 # Usage:
-#   pnpm run upload <pack>
-#   pnpm run upload <pack> --force                # rebuild WASM even if cache stamp matches
-#   pnpm run upload <pack> --env-file <path>      # explicit env file for PINATA_JWT
+#   pnpm run upload <pack> --env <stagef|prod> --chain <chainId>
+#   pnpm run upload <pack> --env prod --chain 1 --force             # rebuild WASM even if the stamp matches
+#   pnpm run upload <pack> --env prod --chain 1 --env-file <path>   # default: .env.deploy.local.<env>
 #
-# Run ONCE per pack at the start of a deploy session. The resulting
-# policy_cids.json is reused by `pnpm run deploy <pack> --env <env> --chain <chainId>`
-# for every (chainId, env) cell — which is what gives a pack one canonical
-# wasmCid across all cells (frozen rule 7 in CLAUDE.md).
+# `pnpm run deploy` runs this first, so call it directly only to publish files
+# without deploying. Each gateway has its own file store, so upload to every
+# environment the pack is used in. The same bytes get the same CID everywhere.
 #
-# Idempotent on the cache stamp: if `<pack>/dist/policy.wasm.stamp` matches
-# the SHA-256 of (policy.js + newton-provider.wit + jco --version + flags),
-# we skip the jco componentize step. Pinata pinning IS run unconditionally,
-# but it's content-addressed so identical bytes return the same CID — cheap
-# round-trip, no on-chain effect.
+# The WASM is rebuilt only when <pack>/dist/policy.wasm.stamp does not match
+# the SHA-256 of (policy.js + newton-provider.wit + jco --version + flags).
+# That keeps one wasmCid per pack across all chains and environments.
 #
-# Requires: jco, newton-cli on PATH; PINATA_JWT, PINATA_GATEWAY in env (or
-# .env.deploy.local.<env> via the wrapper that sources one).
+# Requires: jco and newton-cli 0.7.7 or later on PATH; PRIVATE_KEY in the env
+# file, which signs the gateway requests.
 
 set -euo pipefail
 
@@ -30,13 +27,17 @@ cd "$(dirname "$0")/.."
 source "$(dirname "$0")/lib/packs.sh"
 
 force=0
+env=""
+chain_id=""
 env_file=""
 pack=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --force) force=1; shift ;;
+    --env) env="${2:?--env requires a value (stagef|prod)}"; shift 2 ;;
+    --chain) chain_id="${2:?--chain requires a chainId}"; shift 2 ;;
     --env-file) env_file="${2:?--env-file requires a path}"; shift 2 ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     --*) echo "unknown flag: $1" >&2; exit 2 ;;
     *)
       [[ -n "$pack" ]] && { echo "ERROR: only one pack at a time. Got: $pack and $1" >&2; exit 2; }
@@ -45,7 +46,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$pack" ]]; then
-  echo "ERROR: pack name required (e.g. \`pnpm run upload balancer\`)" >&2
+  echo "ERROR: pack name required (e.g. \`pnpm run upload balancer --env stagef --chain 11155111\`)" >&2
   echo "Known packs: ${ALL_PACKS[*]%%:*}" >&2
   exit 2
 fi
@@ -55,37 +56,31 @@ if ! pkg=$(resolve_pkg "$pack"); then
   exit 2
 fi
 
-# We need PINATA_JWT for IPFS uploads. Source the operator's chosen env file.
-# Upload doesn't care about chainId or AVS env semantics, but the env file is
-# the only place PINATA_JWT lives. If the operator passed --env-file, use it
-# verbatim; otherwise discover the candidate files and require exactly one.
-# Refusing on >1 candidates avoids picking a "wrong" PINATA_JWT silently when
-# the operator has multiple distinct gitignored env files on disk.
-if [[ -n "$env_file" ]]; then
-  if [[ ! -f "$env_file" ]]; then
-    echo "ERROR: --env-file path does not exist: $env_file" >&2
-    exit 1
-  fi
-  # shellcheck disable=SC1090
-  set -a; . "$env_file"; set +a
-else
-  candidates=()
-  for envfile in .env.deploy.local.stagef .env.deploy.local.prod .env.deploy.local; do
-    [[ -f "$envfile" ]] && candidates+=("$envfile")
-  done
-  if [[ ${#candidates[@]} -eq 0 ]]; then
-    echo "ERROR: no env file found. Create .env.deploy.local.{stagef|prod} with PINATA_JWT, or pass --env-file <path>" >&2
-    exit 1
-  elif [[ ${#candidates[@]} -gt 1 ]]; then
-    echo "ERROR: multiple env files found: ${candidates[*]}" >&2
-    echo "       Pass --env-file <path> to disambiguate. Refusing to silently pick one." >&2
-    exit 1
-  fi
-  # shellcheck disable=SC1090
-  set -a; . "${candidates[0]}"; set +a
+if [[ "$env" != "stagef" && "$env" != "prod" ]]; then
+  echo "ERROR: --env must be 'stagef' or 'prod', got: '$env'" >&2
+  exit 2
+fi
+if ! [[ "$chain_id" =~ ^[1-9][0-9]*$ ]]; then
+  echo "ERROR: --chain must be a decimal chainId, got: '$chain_id'" >&2
+  exit 2
 fi
 
-: "${PINATA_JWT:?PINATA_JWT env var required (otherwise IPFS uploads silently fall back to the rate-limited Newton proxy). Set it in .env.deploy.local.<env>.}"
+env_file="${env_file:-.env.deploy.local.$env}"
+if [[ ! -f "$env_file" ]]; then
+  echo "ERROR: env file not found: $env_file (needs PRIVATE_KEY)" >&2
+  exit 1
+fi
+# shellcheck disable=SC1090
+set -a; . "$env_file"; set +a
+: "${PRIVATE_KEY:?PRIVATE_KEY missing from $env_file}"
+# newton-cli lets GATEWAY_URL override --env and --chain, and also reads it from these two files.
+if [[ -n "${GATEWAY_URL+set}" ]] || grep -qsE '^[[:space:]]*(export[[:space:]]+)?GATEWAY_URL[[:space:]]*=' .env "$HOME/.newton/.env"; then
+  echo "ERROR: GATEWAY_URL is set in the shell, $env_file, .env or ~/.newton/.env." >&2
+  echo "       It would send the upload to a different gateway than --env $env --chain $chain_id. Remove it." >&2
+  exit 1
+fi
+export CHAIN_ID="$chain_id"
+export DEPLOYMENT_ENV="$env"
 
 log="./$pack/deployment.log"
 
@@ -104,7 +99,8 @@ run() {
   LAST_RUN_OUT=$(mktemp)
   local rc=0
   "$@" >"$LAST_RUN_OUT" 2>&1 || rc=$?
-  cat "$LAST_RUN_OUT" | tee -a "$log"
+  # deployment.log is committed, and an RPC URL in a CLI error can hold a provider key.
+  sed -E 's#(https?|wss?)://[^[:space:]")]+#<redacted url>#g' "$LAST_RUN_OUT" | tee -a "$log"
   return "$rc"
 }
 
@@ -145,21 +141,19 @@ else
   echo "=== $(date) :: $pack policy.wasm is up-to-date (cache stamp matches) — reusing ===" | tee -a "$log"
 fi
 
-# generate-cids derives schemaCid / policyMetadataCid / policyDataMetadataCid from
-# files inside dist/, so every source artifact it reads must be mirrored there
-# first. secrets_schema.json is deliberately NOT mirrored - it is passed
-# explicitly below via --secrets-schema-file.
+# upload-cids reads these files from dist/, so mirror the sources there first.
+# secrets_schema.json is deliberately NOT mirrored - it is passed explicitly below via --secrets-schema-file.
 echo "=== $(date) :: $pack sync source artifacts -> dist ===" | tee -a "$log"
-for f in policy.rego params_schema.json policy_data_metadata.json policy_metadata.json; do
+for f in policy.rego params_schema.json policy_metadata.json; do
   if [[ ! -f "./$pack/$f" ]]; then
-    echo "ERROR: ./$pack/$f missing - generate-cids needs it in dist/" >&2
+    echo "ERROR: ./$pack/$f missing - upload-cids needs it in dist/" >&2
     exit 1
   fi
   cp -f "./$pack/$f" "./$pack/dist/$f"
 done
 
-echo "=== $(date) :: $pack generate-cids (Pinata IPFS upload) ===" | tee -a "$log"
-run newton-cli policy-files generate-cids \
+echo "=== $(date) :: $pack upload-cids ($env/$chain_id) ===" | tee -a "$log"
+run newton-cli policy-files upload-cids \
   -d "./$pack/dist" \
   --entrypoint "$pkg.allow" \
   --secrets-schema-file "./$pack/secrets_schema.json" \
@@ -167,4 +161,3 @@ run newton-cli policy-files generate-cids \
 
 echo "=== $(date) :: $pack UPLOAD DONE ===" | tee -a "$log"
 echo "wrote ./$pack/dist/policy_cids.json" | tee -a "$log"
-echo "next: pnpm run deploy $pack --env <stagef|prod> --chain <chainId>"

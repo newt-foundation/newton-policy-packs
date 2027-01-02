@@ -1,32 +1,56 @@
 # Operating a Newton Policy
 
-This doc covers the post-deploy lifecycle: deploying **your** policy from a pack's reference Rego, registering a `PolicyClient`, binding it to that policy, setting params, and uploading encrypted API keys for the packs that need them.
+This doc covers what comes after you deploy a policy: registering a `PolicyClient`, binding your policy and its params, and uploading encrypted API keys for the packs that need them. The commands need newton-cli 0.7.7 or later; run `newtup` to update.
 
-A pack in this repo ships a reusable **oracle** (`NewtonPolicyData`), not a blessed policy. You deploy your own `NewtonPolicy` — single-pack (referencing one pack's `policyData`) or composite (referencing several) — from a reference `policy.rego`. `newton-cli policy deploy` puts that policy on-chain; it does **not** wire it into a vault. The wiring happens here. To write a composite, see [`docs/writing-composite-policies.md`](./docs/writing-composite-policies.md).
+A pack ships a WASM oracle and a reference `policy.rego`. You deploy your own `NewtonPolicy` from them with the [Quick Start](./README.md#quick-start). To gate an action on several packs, deploy one policy per pack and bind them as a set. See [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
+
+## Setup
+
+Set the RPC endpoint and chain:
+
+```bash
+export RPC_URL="https://..."
+export CHAIN_ID=11155111
+```
+
+Store the signing key in an encrypted file. Foundry's `cast` creates it, and asks for the key and a password:
+
+```bash
+cast wallet import owner --interactive
+```
+
+Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
+
+Every `policy-client` command except `register` and `show` also needs a config file. If you have no `~/.newton/newton-cli.toml`, create it with this content:
+
+```toml
+eth_rpc_url = "https://..."
+gateway_url = "https://gateway.testnet.newton.xyz"
+```
+
+Use `https://gateway.newton.xyz` for mainnet chains. Never store a key in this file. If yours still has a `[signer]` section, remove it.
 
 ## Mental model
 
-Four on-chain pieces:
+Three on-chain pieces:
 
 | Piece | What it is | Who deploys it |
 |---|---|---|
-| **PolicyData (oracle)** | The reusable WASM-oracle contract a pack publishes. Address + `wasmCid` live in [`deployments.json`](./deployments.json) (`packs.<name>.<chain_id>.<env>.policyData`). | Newton / this repo, per pack |
-| **Policy** | **Your** deployed `NewtonPolicy` that references one or more PolicyData oracles via `--policy-data-address` and evaluates your Rego. Address comes from your own `newton-cli policy deploy` (`Policy deployed successfully at address: 0x...`). | You, from a reference / composite `policy.rego` |
-| **PolicyClient** | Your contract that calls Newton at vault deposit time. One per gate per vault. | You, separately (Solidity) |
+| **Policy** | Your `NewtonPolicy`: the Rego rules plus the CID of the WASM oracle they read. `newton-cli policy deploy` prints its address. | You, from a pack's reference `policy.rego` |
+| **PolicyClient** | Your contract that calls Newton at vault deposit time. It holds the list of policies for that vault. | You, separately (Solidity) |
 | **PolicyClientRegistry** | Newton-deployed registry, one per chain. Authority that gates which `PolicyClient` contracts can submit evaluation tasks. | Newton |
 
 The flow at deposit time: vault → your `PolicyClient` → `PolicyClientRegistry` (gates) → prover network → `Policy` (Rego rules) → WASM oracle (your `policy.js`) → external API. The prover decrypts the secrets you uploaded and injects them into the WASM at evaluation time.
 
-Registry addresses per chain are in [Newton's contract addresses doc](https://docs.newton.xyz/developers/reference/contract-addresses). Don't synthesize this — look it up.
+The registry address for a chain is in [Newton's contract addresses doc](https://docs.newton.xyz/developers/reference/contract-addresses), or run `newton-cli deployments show --chain-id <CHAIN_ID>`.
 
 ## 1. Register your PolicyClient
 
-You need a deployed `PolicyClient` contract first (Solidity, out of scope here — see [Newton's smart contract integration guide](https://docs.newton.xyz/developers/guides/smart-contract-integration)). Its owner registers it with the registry:
+You need a deployed `PolicyClient` contract first (Solidity, out of scope here; see [Newton's smart contract integration guide](https://docs.newton.xyz/developers/guides/smart-contract-integration)). Log in, then register it. The command opens the Newton dashboard, where your logged-in wallet signs the transaction. That wallet must be the owner of the `PolicyClient`, or the transaction reverts with `NotClientOwner`. The later steps sign as the same owner, with `PRIVATE_KEY`:
 
 ```bash
-newton-cli policy-client register \
-  --registry 0x<REGISTRY_ADDRESS> \
-  --client   0x<YOUR_POLICY_CLIENT>
+newton-cli login
+newton-cli policy-client register --client 0x<YOUR_POLICY_CLIENT>
 ```
 
 Verify:
@@ -36,49 +60,59 @@ newton-cli policy-client status --registry 0x<REGISTRY> --client 0x<YOUR_POLICY_
 newton-cli policy-client list   --registry 0x<REGISTRY> --owner  0x<YOUR_OWNER_ADDRESS>
 ```
 
-## 2. Bind the policy to your client
+## 2. Bind your policies and their params
 
-```bash
-newton-cli policy-client set-policy \
-  --client 0x<YOUR_POLICY_CLIENT> \
-  --policy 0x<POLICY_ADDRESS_FROM_DEPLOYMENT_LOG>
-```
-
-Owner-only. `<POLICY_ADDRESS_FROM_DEPLOYMENT_LOG>` is the address of **your own** `NewtonPolicy` — the one you deployed with `newton-cli policy deploy --policy-data-address <pack's policyData> --policy-file <your policy.rego>`, captured from its "Policy deployed successfully at address: 0x…" output. The reusable pack oracle you referenced (`packs.<name>.<chain_id>.<env>.policyData` in [`deployments.json`](./deployments.json)) is the `--policy-data-address` input to that deploy, not the policy address you bind here. (For a composite, your policy references several `policyData` addresses — see [`docs/writing-composite-policies.md`](./docs/writing-composite-policies.md).)
-
-## 3. Set policy params
-
-Each pack's allowed params are documented in `<pack>/params_schema.json`. Pass a JSON file path via `--policy-params`, plus a freshness window via `--expire-after`:
-
-```bash
-newton-cli policy-client set-policy-params \
-  --policy-client 0x<YOUR_POLICY_CLIENT> \
-  --policy-params ./my-params.json \
-  --expire-after  3600     # seconds; re-run before this elapses
-```
-
-Example `my-params.json` for the balancer pack (see `balancer/params_schema.json` for the full schema):
+Write a `policies.json` with one entry per policy. This one binds a policy deployed from the balancer pack:
 
 ```json
-{
-  "tvl_floor_usd": 10000000,
-  "max_token_weight_drift_bps": 500,
-  "allowed_tokens": ["0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"]
-}
+[
+  {
+    "policy": "0x<YOUR_POLICY_ADDRESS>",
+    "params": {
+      "max_token_weight_pct": 80,
+      "deny_on_underlying_risk": true,
+      "min_tvl_usd": 10000000,
+      "tvl_drawdown_24h_max_pct": 25,
+      "tvl_drawdown_7d_max_pct": 50
+    },
+    "expire_after": 300
+  }
+]
 ```
 
-Re-run `set-policy-params` to refresh before `--expire-after` elapses, or whenever you change the values.
+- `policy` is the address `newton-cli policy deploy` printed. You can also use the `policy` address of an entry in `deployments.json`. If the entry has no `policy` field, its `policyData` address is an oracle contract from before protocol 0.7, so do not use it.
+- `params` must match the pack's `<pack>/params_schema.json`.
+- `expire_after` is the number of blocks an approval stays valid after the block it was evaluated at. It must be greater than 0. With several policies, the smallest value applies.
+
+Then set the list. Only the client's owner can do this:
+
+```bash
+newton-cli policy-client set-policies \
+  --client 0x<YOUR_POLICY_CLIENT> \
+  --policies ./policies.json \
+  --account owner
+```
+
+The client allows an action only when every policy in the list allows it. The list can hold up to 8 entries.
+
+## 3. Check or change the list
+
+```bash
+newton-cli policy-client show --client 0x<YOUR_POLICY_CLIENT>
+```
+
+`set-policies` replaces the whole list. To change one param, edit `policies.json` and run it again with every entry you want to keep.
 
 ## 4. Upload encrypted secrets (API keys)
 
 Most packs read API keys at evaluation time via `getSecret(name)` inside `policy.js`. Secrets are HPKE-encrypted under a per-prover public key, then uploaded to the gateway and decrypted only inside the prover enclave at evaluation time.
 
-You'll need a Newton gateway API key (`API_KEY` env var or `--api-key` flag — distinct from the per-pack provider keys you're uploading). Get it from the Newton dashboard.
+`secrets upload` signs its gateway requests, so use the key of the policy client's owner. No Newton API key is needed.
 
-### a. Fetch the HPKE public key (one-time per chain)
+### a. See which secrets the policy expects
 
 ```bash
-newton-cli secrets get-public-key --api-key $API_KEY
+newton-cli secrets get-schema --policy-address 0x<YOUR_POLICY_ADDRESS>
 ```
 
 ### b. Write a `secrets.json` with the names the pack reads
@@ -93,13 +127,13 @@ grep -n 'secret("' <pack>/policy.js
 
 ```bash
 newton-cli secrets upload \
-  --secrets-file        ./secrets.json \
-  --policy-client       0x<YOUR_POLICY_CLIENT> \
-  --policy-data-address 0x<POLICY_DATA_ADDR_FROM_DEPLOYMENT_LOG> \
-  --api-key             $API_KEY
+  --secrets-file   ./secrets.json \
+  --policy-client  0x<YOUR_POLICY_CLIENT> \
+  --policy-address 0x<YOUR_POLICY_ADDRESS> \
+  --account owner
 ```
 
-The canonical `<POLICY_DATA_ADDR_FROM_DEPLOYMENT_LOG>` for each pack lives in [`deployments.json`](./deployments.json) (`packs.<name>.<chain_id>.<env>.policyData`) — distinct from the policy address. For ad-hoc deploys it's from the "Policy data deployed successfully at address: 0x…" line earlier in `<pack>/deployment.log`.
+The CLI fetches the encryption key and encrypts the file before sending it. Upload once for each policy in the list that reads secrets.
 
 ### Per-pack secret keys
 
@@ -139,13 +173,13 @@ Example for sumsub:
 
 ```bash
 # Pause a registered client (e.g., during an incident)
-newton-cli policy-client deactivate --registry 0x<REGISTRY> --client 0x<CLIENT>
+newton-cli policy-client deactivate --registry 0x<REGISTRY> --client 0x<CLIENT> --account owner
 
 # Resume
-newton-cli policy-client activate   --registry 0x<REGISTRY> --client 0x<CLIENT>
+newton-cli policy-client activate   --registry 0x<REGISTRY> --client 0x<CLIENT> --account owner
 
 # Hand off ownership of the registry record
-newton-cli policy-client transfer-ownership --registry 0x<REGISTRY> --client 0x<CLIENT> --new-owner 0x<NEW_OWNER>
+newton-cli policy-client transfer-ownership --registry 0x<REGISTRY> --client 0x<CLIENT> --new-owner 0x<NEW_OWNER> --account owner
 ```
 
 ## Troubleshooting
@@ -153,19 +187,17 @@ newton-cli policy-client transfer-ownership --registry 0x<REGISTRY> --client 0x<
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `not registered` at task submission | PolicyClient never registered, or was deactivated | `policy-client register` (or `activate`) |
-| Tasks succeed but always deny on a policy you just bound | Policy address on the client doesn't match the deployed policy | `policy-client set-policy --client … --policy …` |
+| Tasks succeed but always deny on a policy you just bound | Policy address on the client doesn't match the deployed policy | Run `policy-client show`, then `policy-client set-policies` with the right address |
 | Pack returns `no secret: <NAME>` at eval time | The key in `secrets.json` doesn't match what `policy.js` reads | `grep -n 'secret("' <pack>/policy.js` and rename |
-| `params expired` | `--expire-after` window has elapsed | Re-run `set-policy-params` |
-| `policy data mismatch` | The `policy_data` array on the policy doesn't include the policy-data contract you're uploading secrets against | Verify `<pack>/deployment.log` shows the correct `policyData: [0x...]` line; redeploy if drifted |
+| An approval expires before the transaction lands | `expire_after` is too few blocks for the chain's block time | Raise it in `policies.json` and run `set-policies` again |
 
 ## For LLM agents helping operators
 
 Before running any of the above on behalf of a user, confirm these inputs (don't synthesize):
 
-1. **Chain** — the target chain id (e.g. mainnet `1`, Base `8453`, Sepolia `11155111`, Base Sepolia `84532`). Should match `~/.newton/newton-cli.toml`.
+1. **Chain** — the target chain id (e.g. mainnet `1`, Base `8453`, Sepolia `11155111`, Base Sepolia `84532`). Must match `CHAIN_ID` and the network behind `RPC_URL`.
 2. **PolicyClient address** — the user's deployed `PolicyClient` contract (0x-prefixed). Distinct from the policy address.
-3. **Policy address** — the curator's OWN deployed `NewtonPolicy` (from their `newton-cli policy deploy` output). NOT a `deployments.json` field and NOT from `<pack>/deployment.log` (those logs only record the pack's PolicyData oracle; any old "Policy deployed" lines are stale pre-refactor history). Don't confuse with the policy-data (oracle) address.
+3. **Policy address** — the user's own deployed `NewtonPolicy`, from their `newton-cli policy deploy` output, or the `policy` address of an entry in `deployments.json`. Not the `policyData` address of an entry without `policy`, and not an address from `<pack>/deployment.log`.
 4. **Registry address** — look up from [Newton contract-addresses docs](https://docs.newton.xyz/developers/reference/contract-addresses) per chain. Never invent.
-5. **Signer** — owner of the `PolicyClient`. Verify that the signing key's address (`cast wallet address`) matches before running owner-only commands (`set-policy`, `set-policy-params`, `deactivate`, `transfer-ownership`).
-6. **Newton gateway API key** — required for any `secrets` subcommand. Distinct from the provider keys (BLOCKAID/PERSONA/etc.) being uploaded.
-7. **Per-pack secret names** — always re-verify with `grep -n 'secret("' <pack>/policy.js` before writing `secrets.json`. The table in this doc may drift behind code changes.
+5. **Signer** — owner of the `PolicyClient`. Verify that the signing key's address (`cast wallet address --account owner`) matches before running owner-only commands (`set-policies`, `deactivate`, `transfer-ownership`).
+6. **Per-pack secret names** — always re-verify with `grep -n 'secret("' <pack>/policy.js` before writing `secrets.json`. The table in this doc may drift behind code changes.

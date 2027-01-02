@@ -1164,7 +1164,7 @@ wrote ./sumsub/dist/last_deploy.json
 Loading cli config from: "/Users/dennis.won/.newton/newton-cli.toml"
 
 thread 'tokio-runtime-worker' (63868137) panicked at crates/core/src/common/chain.rs:38:35:
-Failed to get chain ID: Transport(Custom(reqwest::Error { kind: Request, url: "https://winter-quiet-surf.base-mainnet.quiknode.pro/2c1b6b27ba740a95e17a559b7141b1592bd79c43", source: hyper_util::client::legacy::Error(Connect, TunnelUnsuccessful) }))
+Failed to get chain ID: Transport(Custom(reqwest::Error { kind: Request, url: "<rpc-url>", source: hyper_util::client::legacy::Error(Connect, TunnelUnsuccessful) }))
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 === Sat Jun 20 21:44:28 PDT 2026 :: sumsub policy-data deploy (stagef/8453) ===
 Loading cli config from: "/Users/dennis.won/.newton/newton-cli.toml"
