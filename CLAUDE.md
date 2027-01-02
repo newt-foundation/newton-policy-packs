@@ -10,7 +10,7 @@ Each pack lives in its own top-level directory (`balancer/`, `blockaid/`, `vault
 
 ## Key commands
 
-All commands use `newton-cli` directly. Deploy is two steps (upload, then deploy) and needs newton-cli 0.7.7 or later.
+All commands use `newton-cli` directly. Deploy is two steps (upload, then deploy) and needs newton-cli 0.7.13 or later.
 
 - `newton-cli doctor` — verify tooling (jco, opa, etc.) is installed
 - `newton-cli policy simulate ...` — test full policy (WASM + Rego); see flags below
@@ -32,7 +32,7 @@ Verify the build is clean: `jco print <name>/dist/policy.wasm | grep wasi:http` 
 
 ### Deploy (two steps)
 
-The CLI does **not** read a key, `eth_rpc_url` or `[pinata]` from `~/.newton/newton-cli.toml`. Export these first, or the steps fail with `private_key is required` / `rpc_url is required`:
+The CLI does **not** read a key, `eth_rpc_url` or `[pinata]` from `~/.newton/newton-cli.toml`. Export these first, or the steps fail with `rpc_url is required`:
 
 ```bash
 export RPC_URL="https://ethereum-sepolia-rpc.publicnode.com"
@@ -45,7 +45,7 @@ Store the signing key in an encrypted file. Foundry's `cast` creates it, and ask
 cast wallet import owner --interactive
 ```
 
-Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
+Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. Without a terminal for the prompt, also pass `--password-file <path>`; never read or print that file. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
 
 Then:
 

@@ -13,7 +13,7 @@ curl -L cli.newton.xyz | sh && newtup
 # Check all deps are installed
 newton-cli doctor
 
-# The deploy steps need newton-cli 0.7.7 or later. Run `newtup` to update.
+# The deploy steps need newton-cli 0.7.13 or later. Run `newtup` to update.
 newton-cli --version
 ```
 
