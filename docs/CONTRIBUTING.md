@@ -1,5 +1,7 @@
 # Contributing a Newton Policy Pack
 
+> **Newton protocol 0.7:** the `NewtonPolicyData` contract and the `pnpm run upload` and `pnpm run deploy` steps below are from before 0.7. Those scripts call commands that newton-cli 0.7.7 and later no longer have. To deploy a policy on 0.7, follow the [Quick Start](../README.md#quick-start).
+
 This guide is for partners and external developers integrating a new data service (KYC, risk feeds, oracle data, on-chain monitoring, etc.) as a Newton Policy Pack.
 
 A "policy pack" ships a reusable on-chain **oracle** (`NewtonPolicyData`) plus the typed bindings and a reference `policy.rego`. A curator references your pack's `PolicyData` address from their own `NewtonPolicy` — single-pack or composite — sets per-vault params, and your service participates in the deny/allow decision for every gated transaction. (Packs do NOT ship a blessed `NewtonPolicy`; the Rego is a reference curators copy and deploy themselves.)
@@ -9,7 +11,7 @@ If you're a vault curator wanting to *consume* an existing pack, you don't need 
 ## Prerequisites
 
 - Read [`README.md`](../README.md) for the repo overview and the single-pack deploy flow.
-- Read [`OPERATING.md`](../OPERATING.md) for the post-deploy lifecycle (the curator-side dance — secrets, `set-policy-params`, `policy-client` registration). You don't operate this; the curator does. But knowing the shape clarifies what your pack needs to expose.
+- Read [`OPERATING.md`](../OPERATING.md) for the post-deploy lifecycle (the curator-side dance — secrets, `set-policies`, `policy-client` registration). You don't operate this; the curator does. But knowing the shape clarifies what your pack needs to expose.
 - Skim an existing pack — `vaultsfyi/` is the most fleshed-out reference, `webacy/` is the simplest single-API-key pack.
 - Skim [`docs/composite-policies.md`](./composite-policies.md) — composites are how curators stack multiple packs; your pack should be composable from day one.
 

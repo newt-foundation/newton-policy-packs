@@ -10,7 +10,7 @@ Each pack lives in its own top-level directory (`balancer/`, `blockaid/`, `vault
 
 ## Key commands
 
-All commands use `newton-cli` directly. There is no `-p ./<pack>` shortcut anymore — deploy is three separate steps. There is no `policy build` or `policy scaffold` subcommand.
+All commands use `newton-cli` directly. Deploy is two steps (upload, then deploy) and needs newton-cli 0.7.7 or later.
 
 - `newton-cli doctor` — verify tooling (jco, opa, etc.) is installed
 - `newton-cli policy simulate ...` — test full policy (WASM + Rego); see flags below
@@ -30,43 +30,41 @@ jco componentize <name>/policy.js \
 
 Verify the build is clean: `jco print <name>/dist/policy.wasm | grep wasi:http` should print only the unused `(export "wasi:http/incoming-handler@0.2.10#handle" ...)` line — never an `(import "wasi:http/...")`.
 
-### Deploy (three steps)
+### Deploy (two steps)
 
-The CLI does **not** auto-load `[signer]`, `eth_rpc_url`, or `[pinata]` from `~/.newton/newton-cli.toml` even though they live there. Export them as env vars first, or every step will fail with `private_key is required` / `rpc_url is required`, and IPFS uploads will silently fall back to the Newton proxy (which is rate-limited and won't pin to your Pinata account):
+The CLI does **not** read a key, `eth_rpc_url` or `[pinata]` from `~/.newton/newton-cli.toml`. Export these first, or the steps fail with `private_key is required` / `rpc_url is required`:
 
 ```bash
-# Pull values out of ~/.newton/newton-cli.toml
-export PRIVATE_KEY="0x..."
 export RPC_URL="https://eth-sepolia.g.alchemy.com/v2/..."
 export CHAIN_ID=11155111
-export PINATA_JWT="eyJ..."
-export PINATA_GATEWAY="https://orange-useful-booby-460.mypinata.cloud"
+```
+
+Type or paste the signing key after running this line. The command shows no prompt and waits silently, and the key stays out of your shell history:
+
+```bash
+read -rs PRIVATE_KEY && export PRIVATE_KEY
 ```
 
 Then:
 
 ```bash
-# 1. Upload all dist files to IPFS, write dist/policy_cids.json
-newton-cli policy-files generate-cids \
+# 1. Copy the policy files into dist/, upload them to the gateway, write dist/policy_cids.json
+mkdir -p ./<name>/dist && rm -f ./<name>/dist/policy_cids.json
+cp ./<name>/{policy.rego,params_schema.json,policy_metadata.json} ./<name>/dist/
+newton-cli policy-files upload-cids \
   -d ./<name>/dist \
   --entrypoint <package_name>.allow \
   --secrets-schema-file ./<name>/secrets_schema.json \
   -o ./<name>/dist/policy_cids.json
 
-# 2. Deploy the PolicyData contract (the on-chain pointer to the WASM)
-newton-cli policy-data deploy \
-  --policy-cids ./<name>/dist/policy_cids.json
-# → "Policy data deployed successfully at address: 0x..."
-
-# 3. Deploy the Policy contract, binding it to the PolicyData address
+# 2. Deploy the NewtonPolicy, which carries the Rego and the WASM CID
 newton-cli policy deploy \
   --policy-cids ./<name>/dist/policy_cids.json \
-  --policy-data-address 0x<from-step-2> \
   --policy-file ./<name>/policy.rego
-# → "Policy deployed successfully at address: 0x..."
+# -> "Policy deployed successfully at address: 0x..."
 ```
 
-Capture both addresses in `<name>/deployment.log` (e.g. `2>&1 | tee -a <name>/deployment.log`).
+`upload-cids` uploads `policy.wasm` only when it is in `dist/`. Without it, set `wasmCid` in `policy_cids.json` from `deployments.json`, or the policy is deployed with no oracle.
 
 ### Simulate
 
@@ -80,20 +78,9 @@ newton-cli policy simulate \
   --wasm-file ./<name>/dist/policy.wasm
 ```
 
-### Verifying a deployed PolicyData
+### If evaluation fails on `wasi:http`
 
-If `newt_simulatePolicy` returns `failed to execute PolicyData WASM at 0x...: component imports instance wasi:http/types@0.2.10`, the deployed WASM was built without the `--disable` flags above. Fix: rebuild + redeploy (steps 1–3). The error always names the failing PolicyData address — match it against the `policy_data_address` in your request to confirm you're hitting the new one and not an old override.
-
-### IPFS pinning
-
-`generate-cids` uploads to whichever backend `PINATA_JWT` is set for. Without `PINATA_JWT`, it falls back to "Newton IPFS proxy" — content is reachable via `https://ipfs.newt.foundation/ipfs/<cid>` but **not** pinned to your Pinata account, so your Pinata gateway will 403 it. CIDs are content-addressed, so re-pinning the same file to Pinata after the fact gives the identical CID — no redeploy needed:
-
-```bash
-curl -X POST "https://api.pinata.cloud/pinning/pinFileToIPFS" \
-  -H "Authorization: Bearer $PINATA_JWT" \
-  -F "file=@./<name>/<file>" \
-  -F 'pinataOptions={"cidVersion":1}'
-```
+`component imports instance wasi:http/types@0.2.10` means the WASM was built without the `--disable` flags above. Rebuild, run both deploy steps again, and bind the new policy address.
 
 ## Directory structure
 
@@ -108,7 +95,7 @@ curl -X POST "https://api.pinata.cloud/pinning/pinFileToIPFS" \
 ├── policy_data_metadata.json # Metadata for the WASM component
 ├── policy_metadata.json      # Metadata for the policy
 ├── configs/                  # Local simulation configs (gitignored)
-├── dist/                     # Build output (.wasm + policy_cids.json gitignored)
+├── dist/                     # Build output (.wasm gitignored)
 ├── deployment.log            # Captured stdout from `newton-cli policy deploy`
 └── README.md
 ```
@@ -121,24 +108,23 @@ curl -X POST "https://api.pinata.cloud/pinning/pinFileToIPFS" \
    - `data.params.*` — policy parameters set by the wallet owner on-chain
    - `input.*` — the transaction intent (from, to, value, function name, args, chain_id)
 3. The WASM is built using `jco componentize` with the `newton-provider.wit` interface.
-4. `newton-cli` handles simulation and deployment. Config values (`CHAIN_ID`, `PRIVATE_KEY`, `RPC_URL`, `PINATA_JWT`, `PINATA_GATEWAY`) **must** be exported as env vars — the current CLI does not auto-load them from `~/.newton/newton-cli.toml` despite reading the file at startup.
+4. `newton-cli` handles simulation and deployment. Config values (`CHAIN_ID`, `PRIVATE_KEY`, `RPC_URL`) **must** be exported as env vars — the current CLI does not auto-load them from `~/.newton/newton-cli.toml` despite reading the file at startup.
 
 ## Environment
 
-- `~/.newton/newton-cli.toml` — primary config, holds chain id, signer key, RPC, Pinata creds
-- `.env.prod` — starter env template; copy to `.env` if you want env-var-based overrides
+- `~/.newton/newton-cli.toml` — needed by most `policy-client` commands (see [OPERATING.md](./OPERATING.md)). Never store a key in it
 - `<name>/configs/` (gitignored) — `wasm_args.json`, `params.json`, `intent.json` for local simulation; auto-resolved by `policy simulate -p`
 
 ## Conventions
 
 - Policy names use snake_case (hyphens get converted to underscores for the Rego package name)
 - The Rego entrypoint is always `{package_name}.allow` — auto-detected from the `package` declaration in the .rego file
-- Build artifacts (`<name>/dist/policy.wasm`, `<name>/dist/policy_cids.json`) are gitignored; source files and `deployment.log` are tracked
+- `<name>/dist/policy.wasm` is gitignored; source files, `<name>/dist/policy_cids.json` and `deployment.log` are tracked
 - The `newton-provider.wit` is identical across all packs
 
 ## After deploying
 
-`newton-cli policy deploy` only registers the policy on-chain. To wire it into a vault you also need to register a PolicyClient, bind the policy, set params, and (for packs that read API keys) upload encrypted secrets. See [OPERATING.md](./OPERATING.md).
+`newton-cli policy deploy` only deploys the policy. To use it in a vault you also register a PolicyClient, bind the policy with its params, and, for packs that read API keys, upload encrypted secrets. See [OPERATING.md](./OPERATING.md).
 
 ## Reference
 

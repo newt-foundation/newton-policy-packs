@@ -93,14 +93,15 @@ newton-cli policy simulate \
   --wasm-args ./balancer/configs/wasm_args.json \
   --intent-json ./balancer/configs/intent.json \
   --policy-params-data ./balancer/configs/params.json \
-  --policy-file ./balancer/policy.rego \
+  --rego-file ./balancer/policy.rego \
+  --entrypoint balancer_pool_risk.allow \
   --wasm-file ./balancer/dist/policy.wasm
 ```
 
 ## Deploy
 
-This pack ships a reusable **PolicyData oracle** (the WASM built above), not a blessed `NewtonPolicy`. The `policy.rego` here is a **reference implementation** — copy it as the starting point for your own policy and adapt the deny rules to your vault. Publishing the oracle follows the deploy flow in the [root README Quick Start](../README.md#quick-start) (`generate-cids` → `policy-data deploy`). To gate a vault, deploy your own `NewtonPolicy` (single-pack or composite) referencing this pack's `policyData` — see [`docs/writing-composite-policies.md`](../docs/writing-composite-policies.md).
+This pack ships a WASM oracle and a reference `policy.rego`. Copy the Rego as the starting point for your own policy, adapt the deny rules to your vault, and deploy it with the [root README Quick Start](../README.md#quick-start). To combine it with other packs, deploy one policy per pack and bind them as a set; see [OPERATING.md](../OPERATING.md).
 
 ## Deployments
 
-See [`deployments.json`](../deployments.json) at the repo root for the deployed oracle address (`packs.balancer.<chain_id>.<env>.policyData` — the reusable oracle; you deploy your own policy referencing it).
+See [`deployments.json`](../deployments.json) at the repo root for the published `wasmCid` (`packs.balancer.<chain_id>.<env>.wasmCid`). The `policyData` addresses there are oracle contracts from before protocol 0.7, not policies to bind.
