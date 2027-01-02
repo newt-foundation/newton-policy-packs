@@ -10,7 +10,7 @@ Each pack lives in its own top-level directory (`balancer/`, `blockaid/`, `vault
 
 ## Key commands
 
-All commands use `newton-cli` directly. Deploy is two steps (upload, then deploy) and needs newton-cli 0.7.7 or later.
+All commands use `newton-cli` directly. Deploy is two steps (upload, then deploy) and needs newton-cli 0.7.13 or later.
 
 - `newton-cli doctor` — verify tooling (jco, opa, etc.) is installed
 - `newton-cli policy simulate ...` — test full policy (WASM + Rego); see flags below
@@ -32,18 +32,20 @@ Verify the build is clean: `jco print <name>/dist/policy.wasm | grep wasi:http` 
 
 ### Deploy (two steps)
 
-The CLI does **not** read a key, `eth_rpc_url` or `[pinata]` from `~/.newton/newton-cli.toml`. Export these first, or the steps fail with `private_key is required` / `rpc_url is required`:
+The CLI does **not** read a key, `eth_rpc_url` or `[pinata]` from `~/.newton/newton-cli.toml`. Export these first, or the steps fail with `rpc_url is required`:
 
 ```bash
 export RPC_URL="https://ethereum-sepolia-rpc.publicnode.com"
 export CHAIN_ID=11155111
 ```
 
-Type or paste the signing key after running this line. The command shows no prompt and waits silently, and the key stays out of your shell history:
+Store the signing key in an encrypted file. Foundry's `cast` creates it, and asks for the key and a password:
 
 ```bash
-read -rs PRIVATE_KEY && export PRIVATE_KEY
+cast wallet import owner --interactive
 ```
+
+Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. Without a terminal for the prompt, also pass `--password-file <path>`; never read or print that file. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
 
 Then:
 
@@ -55,12 +57,14 @@ newton-cli policy-files upload-cids \
   -d ./<name>/dist \
   --entrypoint <package_name>.allow \
   --secrets-schema-file ./<name>/secrets_schema.json \
-  -o ./<name>/dist/policy_cids.json
+  -o ./<name>/dist/policy_cids.json \
+  --account owner
 
 # 2. Deploy the NewtonPolicy, which carries the Rego and the WASM CID
 newton-cli policy deploy \
   --policy-cids ./<name>/dist/policy_cids.json \
-  --policy-file ./<name>/policy.rego
+  --policy-file ./<name>/policy.rego \
+  --account owner
 # -> "Policy deployed successfully at address: 0x..."
 ```
 
@@ -108,7 +112,7 @@ newton-cli policy simulate \
    - `data.params.*` — policy parameters set by the wallet owner on-chain
    - `input.*` — the transaction intent (from, to, value, function name, args, chain_id)
 3. The WASM is built using `jco componentize` with the `newton-provider.wit` interface.
-4. `newton-cli` handles simulation and deployment. Config values (`CHAIN_ID`, `PRIVATE_KEY`, `RPC_URL`) **must** be exported as env vars — the current CLI does not auto-load them from `~/.newton/newton-cli.toml` despite reading the file at startup.
+4. `newton-cli` handles simulation and deployment. Commands that sign take `--account`. Config values (`CHAIN_ID`, `RPC_URL`) **must** be exported as env vars — the current CLI does not auto-load them from `~/.newton/newton-cli.toml` despite reading the file at startup.
 
 ## Environment
 

@@ -1,6 +1,6 @@
 # Operating a Newton Policy
 
-This doc covers what comes after you deploy a policy: registering a `PolicyClient`, binding your policy and its params, and uploading encrypted API keys for the packs that need them. The commands need newton-cli 0.7.7 or later; run `newtup` to update.
+This doc covers what comes after you deploy a policy: registering a `PolicyClient`, binding your policy and its params, and uploading encrypted API keys for the packs that need them. The commands need newton-cli 0.7.13 or later; run `newtup` to update.
 
 A pack ships a WASM oracle and a reference `policy.rego`. You deploy your own `NewtonPolicy` from them with the [Quick Start](./README.md#quick-start). To gate an action on several packs, deploy one policy per pack and bind them as a set. See [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
 
@@ -13,23 +13,22 @@ export RPC_URL="https://..."
 export CHAIN_ID=11155111
 ```
 
-Type or paste the signing key after running this line. The command shows no prompt and waits silently, and the key stays out of your shell history:
+Store the signing key in an encrypted file. Foundry's `cast` creates it, and asks for the key and a password:
 
 ```bash
-read -rs PRIVATE_KEY && export PRIVATE_KEY
+cast wallet import owner --interactive
 ```
+
+Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. Scripts and agents have no terminal for the prompt, so they also pass `--password-file <path>`. An agent must never read or print that file. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
 
 Every `policy-client` command except `register` and `show` also needs a config file. If you have no `~/.newton/newton-cli.toml`, create it with this content:
 
 ```toml
 eth_rpc_url = "https://..."
 gateway_url = "https://gateway.testnet.newton.xyz"
-
-[signer]
-private_key = ""
 ```
 
-Use `https://gateway.newton.xyz` for mainnet chains. newton-cli 0.7.12 and earlier fail without the `[signer]` section, but no command reads the key from it, so leave it empty.
+Use `https://gateway.newton.xyz` for mainnet chains. Never store a key in this file. If yours still has a `[signer]` section, remove it.
 
 ## Mental model
 
@@ -47,7 +46,7 @@ The registry address for a chain is in [Newton's contract addresses doc](https:/
 
 ## 1. Register your PolicyClient
 
-You need a deployed `PolicyClient` contract first (Solidity, out of scope here; see [Newton's smart contract integration guide](https://docs.newton.xyz/developers/guides/smart-contract-integration)). Log in, then register it. The command opens the Newton dashboard, where your logged-in wallet signs the transaction. That wallet must be the owner of the `PolicyClient`, or the transaction reverts with `NotClientOwner`. The later steps sign as the same owner, with `PRIVATE_KEY`:
+You need a deployed `PolicyClient` contract first (Solidity, out of scope here; see [Newton's smart contract integration guide](https://docs.newton.xyz/developers/guides/smart-contract-integration)). Log in, then register it. The command opens the Newton dashboard, where your logged-in wallet signs the transaction. That wallet must be the owner of the `PolicyClient`, or the transaction reverts with `NotClientOwner`. The later steps sign as the same owner, with `--account`:
 
 ```bash
 newton-cli login
@@ -90,7 +89,8 @@ Then set the list. Only the client's owner can do this:
 ```bash
 newton-cli policy-client set-policies \
   --client 0x<YOUR_POLICY_CLIENT> \
-  --policies ./policies.json
+  --policies ./policies.json \
+  --account owner
 ```
 
 The client allows an action only when every policy in the list allows it. The list can hold up to 8 entries.
@@ -107,7 +107,7 @@ newton-cli policy-client show --client 0x<YOUR_POLICY_CLIENT>
 
 Most packs read API keys at evaluation time via `getSecret(name)` inside `policy.js`. Secrets are HPKE-encrypted under a per-prover public key, then uploaded to the gateway and decrypted only inside the prover enclave at evaluation time.
 
-These commands sign their gateway requests with `PRIVATE_KEY`, so use the key of the policy client's owner. No Newton API key is needed.
+`secrets upload` signs its gateway requests, so use the key of the policy client's owner. No Newton API key is needed.
 
 ### a. See which secrets the policy expects
 
@@ -129,7 +129,8 @@ grep -n 'secret("' <pack>/policy.js
 newton-cli secrets upload \
   --secrets-file   ./secrets.json \
   --policy-client  0x<YOUR_POLICY_CLIENT> \
-  --policy-address 0x<YOUR_POLICY_ADDRESS>
+  --policy-address 0x<YOUR_POLICY_ADDRESS> \
+  --account owner
 ```
 
 The CLI fetches the encryption key and encrypts the file before sending it. Upload once for each policy in the list that reads secrets.
@@ -172,13 +173,13 @@ Example for sumsub:
 
 ```bash
 # Pause a registered client (e.g., during an incident)
-newton-cli policy-client deactivate --registry 0x<REGISTRY> --client 0x<CLIENT>
+newton-cli policy-client deactivate --registry 0x<REGISTRY> --client 0x<CLIENT> --account owner
 
 # Resume
-newton-cli policy-client activate   --registry 0x<REGISTRY> --client 0x<CLIENT>
+newton-cli policy-client activate   --registry 0x<REGISTRY> --client 0x<CLIENT> --account owner
 
 # Hand off ownership of the registry record
-newton-cli policy-client transfer-ownership --registry 0x<REGISTRY> --client 0x<CLIENT> --new-owner 0x<NEW_OWNER>
+newton-cli policy-client transfer-ownership --registry 0x<REGISTRY> --client 0x<CLIENT> --new-owner 0x<NEW_OWNER> --account owner
 ```
 
 ## Troubleshooting
@@ -198,5 +199,5 @@ Before running any of the above on behalf of a user, confirm these inputs (don't
 2. **PolicyClient address** — the user's deployed `PolicyClient` contract (0x-prefixed). Distinct from the policy address.
 3. **Policy address** — the user's own deployed `NewtonPolicy`, from their `newton-cli policy deploy` output, or the `policy` address of an entry in `deployments.json`. Not the `policyData` address of an entry without `policy`, and not an address from `<pack>/deployment.log`.
 4. **Registry address** — look up from [Newton contract-addresses docs](https://docs.newton.xyz/developers/reference/contract-addresses) per chain. Never invent.
-5. **Signer** — owner of the `PolicyClient`. Verify that the address of `PRIVATE_KEY` matches before running owner-only commands (`set-policies`, `deactivate`, `transfer-ownership`).
+5. **Signer** — owner of the `PolicyClient`. Verify that the signing key's address (`cast wallet address --account owner`) matches before running owner-only commands (`set-policies`, `deactivate`, `transfer-ownership`).
 6. **Per-pack secret names** — always re-verify with `grep -n 'secret("' <pack>/policy.js` before writing `secrets.json`. The table in this doc may drift behind code changes.

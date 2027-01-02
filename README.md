@@ -13,7 +13,7 @@ curl -L cli.newton.xyz | sh && newtup
 # Check all deps are installed
 newton-cli doctor
 
-# The deploy steps need newton-cli 0.7.7 or later. Run `newtup` to update.
+# The deploy steps need newton-cli 0.7.13 or later. Run `newtup` to update.
 newton-cli --version
 ```
 
@@ -34,11 +34,13 @@ export RPC_URL="https://ethereum-sepolia-rpc.publicnode.com"
 export CHAIN_ID=11155111
 ```
 
-Type or paste the signing key after running this line. The command shows no prompt and waits silently, and the key stays out of your shell history:
+Store the signing key in an encrypted file. Foundry's `cast` creates it, and asks for the key and a password:
 
 ```bash
-read -rs PRIVATE_KEY && export PRIVATE_KEY
+cast wallet import owner --interactive
 ```
+
+Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
 
 ```bash
 # 3. Build the WASM. dist/policy.wasm is not in git. Pass the --disable flags
@@ -68,12 +70,14 @@ newton-cli policy-files upload-cids \
   -d ./vaultsfyi/dist \
   --entrypoint vault_risk_rating.allow \
   --secrets-schema-file ./vaultsfyi/secrets_schema.json \
-  -o ./vaultsfyi/dist/policy_cids.json
+  -o ./vaultsfyi/dist/policy_cids.json \
+  --account owner
 
 # 6. Deploy the policy. It prints the address to bind to your client.
 newton-cli policy deploy \
   --policy-cids ./vaultsfyi/dist/policy_cids.json \
-  --policy-file ./vaultsfyi/policy.rego
+  --policy-file ./vaultsfyi/policy.rego \
+  --account owner
 ```
 
 One `NewtonPolicy` contract holds both the Rego rules and the CID of the WASM oracle. There is no separate PolicyData contract to deploy.
@@ -91,7 +95,7 @@ Each gateway environment has its own file store, and the WASM must already be in
 ### Common pitfalls
 
 - **`component imports instance wasi:http/types@0.2.10`** at simulate or evaluation time: the WASM was built without `--disable http --disable random --disable fetch-event --disable stdio`. Rebuild, upload and deploy again, then bind the new policy address.
-- **`private_key is required` / `rpc_url is required`**: export `PRIVATE_KEY`, `RPC_URL` and `CHAIN_ID`. The CLI does not read a key from `~/.newton/newton-cli.toml`; never store one there.
+- **`private_key is required` / `rpc_url is required`**: pass `--account owner`, and export `RPC_URL` and `CHAIN_ID`. The CLI does not read a key from `~/.newton/newton-cli.toml`; never store one there.
 - **`No wasmCid in policy_cids.json`**: `dist/policy.wasm` was missing when you ran `upload-cids`. The CLI warns and deploys a policy with no oracle, so build the WASM or set `wasmCid`, then deploy again.
 - **`unrecognized subcommand 'generate-cids'` or `'policy-data'`**: those commands were removed by newton-cli 0.7.7. Use the steps above.
 - **`unrecognized subcommand 'upload-cids'`**: your CLI is older than 0.7.7. Run `newtup` to update it.
@@ -124,7 +128,7 @@ Export these before deploying. The deploy commands do not read them from `~/.new
 |----------|-------------|
 | `CHAIN_ID` | Target chain (`11155111` for Sepolia, `1` for mainnet) — **required** |
 | `RPC_URL` | Ethereum RPC endpoint — **required** for any deploy step |
-| `PRIVATE_KEY` | Deployer wallet private key (0x-prefixed) — **required** for any deploy step |
+| `PRIVATE_KEY` | Deployer wallet private key (0x-prefixed), for CI. On your own machine, use `--account` instead |
 
 ## Project Structure
 
