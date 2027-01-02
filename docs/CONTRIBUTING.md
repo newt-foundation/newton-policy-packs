@@ -1,7 +1,5 @@
 # Contributing a Newton Policy Pack
 
-> **Newton protocol 0.7:** the `NewtonPolicyData` contract and the `pnpm run upload` and `pnpm run deploy` steps below are from before 0.7. Those scripts call commands that newton-cli 0.7.7 and later no longer have. To deploy a policy on 0.7, follow the [Quick Start](../README.md#quick-start).
-
 This guide is for partners and external developers integrating a new data service (KYC, risk feeds, oracle data, on-chain monitoring, etc.) as a Newton Policy Pack.
 
 A "policy pack" ships a WASM oracle, a reference `policy.rego`, the typed bindings, and a `NewtonPolicy` deployed from the two. Curators bind that policy to their vault with their own params, or deploy their own copy of it, and your service participates in the deny/allow decision for every gated transaction.
@@ -375,7 +373,7 @@ pnpm run deploy <your-pack> --env prod --chain 84532
 pnpm run deploy:sync --env prod
 ```
 
-Deploying the same files from the same account twice fails with `Create2Failed`, because that policy already exists at that address. If a deploy landed but the script failed before writing `last_deploy.json`, find the address with `getAllPoliciesByOwner(<deployer>)` on the policy factory and add the entry to `deployments.json` by hand. The Rego and WASM of a deployed policy cannot be changed; a new version gets a new address.
+Deploying the same files from the same account twice fails with `Create2Failed`, because that policy already exists at that address. If a deploy landed but the script failed before writing `last_deploy.json`, find the address with `getAllPoliciesByOwner(<deployer>)` on the policy factory, write `last_deploy.json` by hand in the format at the end of `scripts/deploy.sh`, and run `pnpm run deploy:sync`. The Rego and WASM of a deployed policy cannot be changed; a new version gets a new address.
 
 ### 8. Open the deploy PR (with the changeset for npm publish)
 
@@ -566,7 +564,7 @@ Before opening the pack PR, verify:
 - `pnpm gen:bindings` runs and CI fails on any uncommitted diff (regen drift)
 - `pnpm lint`, `pnpm -r typecheck`, `pnpm -r build`, `pnpm -r test` all green
 - AST-lint flags raw `JSON.stringify(...)` returns in `policy.js` that bypass the `PACK_ID` namespacing
-- The mainnet deploy gate (in `scripts/deploy.sh`) refuses chains `1` and `8453` without three independent operator confirmations (`--allow-mainnet` + two env vars)
+- The mainnet deploy gate (in `scripts/deploy.sh`) refuses every chain except `11155111` and `84532` without three independent operator confirmations (`--allow-mainnet` + two env vars)
 
 ## Curator-side surface
 

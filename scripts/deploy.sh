@@ -114,7 +114,7 @@ case "$chain_id" in
       echo "       Mainnet deploys are gated on the Shield audit (NEWT-1419) clearing. Until then, only testnets (11155111, 84532) are allowed." >&2
       exit 2
     fi
-    echo "WARNING: deploying to mainnet (chain $chain_id). Press Ctrl+C in the next 5 seconds to abort." >&2
+    echo "WARNING: deploying to chain $chain_id, which is not Sepolia or Base Sepolia. Press Ctrl+C in the next 5 seconds to abort." >&2
     sleep 5
     ;;
 esac
