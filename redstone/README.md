@@ -95,7 +95,8 @@ newton-cli policy simulate \
   --wasm-args ./redstone/configs/wasm_args.json \
   --intent-json ./redstone/configs/intent.json \
   --policy-params-data ./redstone/configs/params.json \
-  --policy-file ./redstone/policy.rego \
+  --rego-file ./redstone/policy.rego \
+  --entrypoint redstone_oracle_divergence.allow \
   --wasm-file ./redstone/dist/policy.wasm
 ```
 

@@ -152,7 +152,8 @@ newton-cli policy simulate \
   --wasm-args ./safe_signer_threshold/configs/wasm_args.json \
   --intent-json ./safe_signer_threshold/configs/intent.json \
   --policy-params-data ./safe_signer_threshold/configs/params.json \
-  --policy-file ./safe_signer_threshold/policy.rego \
+  --rego-file ./safe_signer_threshold/policy.rego \
+  --entrypoint safe_signer_threshold.allow \
   --wasm-file ./safe_signer_threshold/dist/policy.wasm
 ```
 

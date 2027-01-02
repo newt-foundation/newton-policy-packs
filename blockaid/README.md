@@ -82,7 +82,8 @@ newton-cli policy simulate \
   --wasm-args ./blockaid/configs/wasm_args.json \
   --intent-json ./blockaid/configs/intent.json \
   --policy-params-data ./blockaid/configs/params.json \
-  --policy-file ./blockaid/policy.rego \
+  --rego-file ./blockaid/policy.rego \
+  --entrypoint blockaid_tx_safety.allow \
   --wasm-file ./blockaid/dist/policy.wasm
 ```
 

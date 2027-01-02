@@ -49,7 +49,7 @@ Then:
 
 ```bash
 # 1. Copy the policy files into dist/, upload them to the gateway, write dist/policy_cids.json
-mkdir -p ./<name>/dist
+mkdir -p ./<name>/dist && rm -f ./<name>/dist/policy_cids.json
 cp ./<name>/{policy.rego,params_schema.json,policy_metadata.json} ./<name>/dist/
 newton-cli policy-files upload-cids \
   -d ./<name>/dist \
@@ -95,7 +95,7 @@ newton-cli policy simulate \
 ├── policy_data_metadata.json # Metadata for the WASM component
 ├── policy_metadata.json      # Metadata for the policy
 ├── configs/                  # Local simulation configs (gitignored)
-├── dist/                     # Build output (.wasm + policy_cids.json gitignored)
+├── dist/                     # Build output (.wasm gitignored)
 ├── deployment.log            # Captured stdout from `newton-cli policy deploy`
 └── README.md
 ```
@@ -119,7 +119,7 @@ newton-cli policy simulate \
 
 - Policy names use snake_case (hyphens get converted to underscores for the Rego package name)
 - The Rego entrypoint is always `{package_name}.allow` — auto-detected from the `package` declaration in the .rego file
-- Build artifacts (`<name>/dist/policy.wasm`, `<name>/dist/policy_cids.json`) are gitignored; source files and `deployment.log` are tracked
+- `<name>/dist/policy.wasm` is gitignored; source files, `<name>/dist/policy_cids.json` and `deployment.log` are tracked
 - The `newton-provider.wit` is identical across all packs
 
 ## After deploying

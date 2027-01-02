@@ -100,7 +100,8 @@ newton-cli policy simulate \
   --wasm-args ./persona/configs/wasm_args.json \
   --intent-json ./persona/configs/intent.json \
   --policy-params-data ./persona/configs/params.json \
-  --policy-file ./persona/policy.rego \
+  --rego-file ./persona/policy.rego \
+  --entrypoint persona_kyc.allow \
   --wasm-file ./persona/dist/policy.wasm
 ```
 

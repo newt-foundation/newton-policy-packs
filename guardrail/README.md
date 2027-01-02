@@ -92,7 +92,8 @@ newton-cli policy simulate \
   --wasm-args ./guardrail/configs/wasm_args.json \
   --intent-json ./guardrail/configs/intent.json \
   --policy-params-data ./guardrail/configs/params.json \
-  --policy-file ./guardrail/policy.rego \
+  --rego-file ./guardrail/policy.rego \
+  --entrypoint guardrail_protocol_monitor.allow \
   --wasm-file ./guardrail/dist/policy.wasm
 ```
 

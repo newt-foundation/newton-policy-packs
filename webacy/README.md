@@ -88,7 +88,8 @@ newton-cli policy simulate \
   --wasm-args ./webacy/configs/wasm_args.json \
   --intent-json ./webacy/configs/intent.json \
   --policy-params-data ./webacy/configs/params.json \
-  --policy-file ./webacy/policy.rego \
+  --rego-file ./webacy/policy.rego \
+  --entrypoint webacy_depeg_risk.allow \
   --wasm-file ./webacy/dist/policy.wasm
 ```
 

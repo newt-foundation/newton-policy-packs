@@ -118,7 +118,8 @@ newton-cli policy simulate \
   --wasm-args ./vaultsfyi/configs/wasm_args.json \
   --intent-json ./vaultsfyi/configs/intent.json \
   --policy-params-data ./vaultsfyi/configs/params.json \
-  --policy-file ./vaultsfyi/policy.rego \
+  --rego-file ./vaultsfyi/policy.rego \
+  --entrypoint vault_risk_rating.allow \
   --wasm-file ./vaultsfyi/dist/policy.wasm
 ```
 

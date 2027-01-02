@@ -80,7 +80,8 @@ newton-cli policy simulate \
   --wasm-args ./chainalysis/configs/wasm_args.json \
   --intent-json ./chainalysis/configs/intent.json \
   --policy-params-data ./chainalysis/configs/params.json \
-  --policy-file ./chainalysis/policy.rego \
+  --rego-file ./chainalysis/policy.rego \
+  --entrypoint chainalysis_address_screening.allow \
   --wasm-file ./chainalysis/dist/policy.wasm
 ```
 

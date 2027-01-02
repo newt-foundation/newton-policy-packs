@@ -47,7 +47,7 @@ The registry address for a chain is in [Newton's contract addresses doc](https:/
 
 ## 1. Register your PolicyClient
 
-You need a deployed `PolicyClient` contract first (Solidity, out of scope here; see [Newton's smart contract integration guide](https://docs.newton.xyz/developers/guides/smart-contract-integration)). Log in, then register it. The command opens the Newton dashboard, where your logged-in wallet signs the transaction. That wallet must be the owner of the `PolicyClient`, the same account as `PRIVATE_KEY`, or the transaction reverts with `NotClientOwner`:
+You need a deployed `PolicyClient` contract first (Solidity, out of scope here; see [Newton's smart contract integration guide](https://docs.newton.xyz/developers/guides/smart-contract-integration)). Log in, then register it. The command opens the Newton dashboard, where your logged-in wallet signs the transaction. That wallet must be the owner of the `PolicyClient`, or the transaction reverts with `NotClientOwner`. The later steps sign as the same owner, with `PRIVATE_KEY`:
 
 ```bash
 newton-cli login
@@ -70,9 +70,11 @@ Write a `policies.json` with one entry per policy. This one binds a policy deplo
   {
     "policy": "0x<YOUR_POLICY_ADDRESS>",
     "params": {
-      "tvl_floor_usd": 10000000,
-      "max_token_weight_drift_bps": 500,
-      "allowed_tokens": ["0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"]
+      "max_token_weight_pct": 80,
+      "deny_on_underlying_risk": true,
+      "min_tvl_usd": 10000000,
+      "tvl_drawdown_24h_max_pct": 25,
+      "tvl_drawdown_7d_max_pct": 50
     },
     "expire_after": 300
   }

@@ -93,7 +93,8 @@ newton-cli policy simulate \
   --wasm-args ./balancer/configs/wasm_args.json \
   --intent-json ./balancer/configs/intent.json \
   --policy-params-data ./balancer/configs/params.json \
-  --policy-file ./balancer/policy.rego \
+  --rego-file ./balancer/policy.rego \
+  --entrypoint balancer_pool_risk.allow \
   --wasm-file ./balancer/dist/policy.wasm
 ```
 

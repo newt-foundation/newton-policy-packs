@@ -60,7 +60,9 @@ newton-cli policy simulate \
   --wasm-file ./vaultsfyi/dist/policy.wasm
 
 # 5. Copy the policy files into dist/, upload them to the gateway and write
-#    their CIDs to a manifest
+#    their CIDs to a manifest. Removing the old manifest first means step 6
+#    cannot deploy old CIDs if the upload fails.
+mkdir -p ./vaultsfyi/dist && rm -f ./vaultsfyi/dist/policy_cids.json
 cp ./vaultsfyi/{policy.rego,params_schema.json,policy_metadata.json} ./vaultsfyi/dist/
 newton-cli policy-files upload-cids \
   -d ./vaultsfyi/dist \

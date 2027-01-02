@@ -96,7 +96,8 @@ newton-cli policy simulate \
   --wasm-args ./sumsub/configs/wasm_args.json \
   --intent-json ./sumsub/configs/intent.json \
   --policy-params-data ./sumsub/configs/params.json \
-  --policy-file ./sumsub/policy.rego \
+  --rego-file ./sumsub/policy.rego \
+  --entrypoint sumsub_kyc.allow \
   --wasm-file ./sumsub/dist/policy.wasm
 ```
 
