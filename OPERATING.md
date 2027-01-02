@@ -13,7 +13,7 @@ export RPC_URL="https://..."
 export CHAIN_ID=11155111
 ```
 
-Store the signing key in an encrypted file. Foundry's `cast` creates it, and asks for the key and a password:
+Store the signing key in an encrypted file. `cast`, from [Foundry](https://getfoundry.sh), creates it, and asks for the key and a password:
 
 ```bash
 cast wallet import owner --interactive
@@ -174,6 +174,9 @@ Example for sumsub:
 ## 5. Lifecycle ops
 
 ```bash
+# The signer must be the owner in the registry record, which transfer-ownership changes
+# without changing the owner of the PolicyClient contract. `policy-client status` prints it.
+
 # Pause a registered client (e.g., during an incident)
 newton-cli policy-client deactivate --registry 0x<REGISTRY> --client 0x<CLIENT> --account owner
 
@@ -201,5 +204,5 @@ Before running any of the above on behalf of a user, confirm these inputs (don't
 2. **PolicyClient address** — the user's deployed `PolicyClient` contract (0x-prefixed). Distinct from the policy address.
 3. **Policy address** — the user's own deployed `NewtonPolicy`, from their `newton-cli policy deploy` output, or the `policy` address of an entry in `deployments.json`. Not the `policyData` address of an entry without `policy`, and not an address from `<pack>/deployment.log`.
 4. **Registry address** — look up from [Newton contract-addresses docs](https://docs.newton.xyz/developers/reference/contract-addresses) per chain. Never invent.
-5. **Signer** — owner of the `PolicyClient`. Verify that the signing key's address (`cast wallet address --account owner`) matches before running owner-only commands (`set-policies`, `deactivate`, `transfer-ownership`).
+5. **Signer** — owner of the `PolicyClient`. Verify that the signing key's address (`cast wallet address --account owner`) matches before running `set-policies` or `secrets upload`. For `deactivate`, `activate` and `transfer-ownership`, it must match the owner that `policy-client status` prints, which can differ.
 6. **Per-pack secret names** — always re-verify with `grep -n 'secret("' <pack>/policy.js` before writing `secrets.json`. The table in this doc may drift behind code changes.

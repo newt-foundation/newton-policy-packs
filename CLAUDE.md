@@ -39,7 +39,7 @@ export RPC_URL="https://ethereum-sepolia-rpc.publicnode.com"
 export CHAIN_ID=11155111
 ```
 
-Store the signing key in an encrypted file. Foundry's `cast` creates it, and asks for the key and a password:
+Store the signing key in an encrypted file. `cast`, from [Foundry](https://getfoundry.sh), creates it, and asks for the key and a password:
 
 ```bash
 cast wallet import owner --interactive

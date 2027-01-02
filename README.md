@@ -34,13 +34,13 @@ export RPC_URL="https://ethereum-sepolia-rpc.publicnode.com"
 export CHAIN_ID=11155111
 ```
 
-Store the signing key in an encrypted file. Foundry's `cast` creates it, and asks for the key and a password:
+Store the signing key in an encrypted file. `cast`, from [Foundry](https://getfoundry.sh), creates it, and asks for the key and a password:
 
 ```bash
 cast wallet import owner --interactive
 ```
 
-Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
+Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`. The upload commands refuse `--account` while `NEWTON_SESSION` is set, in the shell or in a `.env` file.
 
 ```bash
 # 3. Build the WASM. dist/policy.wasm is not in git. Pass the --disable flags
