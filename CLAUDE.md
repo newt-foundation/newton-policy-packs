@@ -35,7 +35,7 @@ Verify the build is clean: `jco print <name>/dist/policy.wasm | grep wasi:http` 
 The CLI does **not** read a key, `eth_rpc_url` or `[pinata]` from `~/.newton/newton-cli.toml`. Export these first, or the steps fail with `private_key is required` / `rpc_url is required`:
 
 ```bash
-export RPC_URL="https://eth-sepolia.g.alchemy.com/v2/..."
+export RPC_URL="https://ethereum-sepolia-rpc.publicnode.com"
 export CHAIN_ID=11155111
 ```
 
