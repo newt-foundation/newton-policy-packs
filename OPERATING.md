@@ -19,7 +19,7 @@ Store the signing key in an encrypted file. Foundry's `cast` creates it, and ask
 cast wallet import owner --interactive
 ```
 
-Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. Scripts and agents have no terminal for the prompt, so they also pass `--password-file`. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
+Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. Scripts and agents have no terminal for the prompt, so they also pass `--password-file <path>`. An agent must never read or print that file. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
 
 Every `policy-client` command except `register` and `show` also needs a config file. If you have no `~/.newton/newton-cli.toml`, create it with this content:
 
