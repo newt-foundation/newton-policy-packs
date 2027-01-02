@@ -34,17 +34,19 @@ export RPC_URL="https://ethereum-sepolia-rpc.publicnode.com"
 export CHAIN_ID=11155111
 ```
 
-Store the signing key in an encrypted file. Foundry's `cast` creates it, and asks for the key and a password:
+Store the signing key in an encrypted file. `cast`, from [Foundry](https://getfoundry.sh), creates it, and asks for the key and a password:
 
 ```bash
 cast wallet import owner --interactive
 ```
 
-Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`.
+Commands that sign take `--account owner` and ask for the password. This needs newton-cli 0.7.13 or later; run `newtup` to update. In CI, set `PRIVATE_KEY` from your secret store instead of passing `--account`. The upload commands refuse `--account` while `NEWTON_SESSION` is set, in the shell or in a `.env` file.
 
 ```bash
 # 3. Build the WASM. dist/policy.wasm is not in git. Pass the --disable flags
 #    or the WASM will import wasi:http/types, which the runtime rejects.
+#    Removing the old file first means a failed build cannot upload it.
+rm -f ./vaultsfyi/dist/policy.wasm
 jco componentize ./vaultsfyi/policy.js \
   --wit ./vaultsfyi/newton-provider.wit \
   -n newton-provider \
@@ -74,6 +76,8 @@ newton-cli policy-files upload-cids \
   --account owner
 
 # 6. Deploy the policy. It prints the address to bind to your client.
+#    The jq check stops a policy with no WASM oracle, which would deny everything.
+jq -e '.wasmCid // "" | length > 0' ./vaultsfyi/dist/policy_cids.json && \
 newton-cli policy deploy \
   --policy-cids ./vaultsfyi/dist/policy_cids.json \
   --policy-file ./vaultsfyi/policy.rego \
