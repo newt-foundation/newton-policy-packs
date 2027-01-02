@@ -102,7 +102,7 @@ These steps only deploy the policy. To use it in a vault you also register a Pol
 
 [`deployments.json`](./deployments.json) lists the published `wasmCid` of each pack by chain and environment. Packs that are not in the file have no published WASM, so build it yourself. Take the `wasmCid` from there when you deploy a policy that reuses a pack's oracle.
 
-The `policyData` addresses in the same file are oracle contracts from before protocol 0.7. They are not policies, so do not pass them to `policy-client set-policies`; deploy your own policy and bind that address. To gate one action on several packs, deploy one policy per pack and bind them together as a set. See [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
+An entry with a `policy` field is a deployed `NewtonPolicy` that you can bind directly, or you can deploy your own copy. An entry without one is from before protocol 0.7: its `policyData` address is an oracle contract, not a policy, so do not pass it to `policy-client set-policies`. Deploy your own policy and bind that address. To gate one action on several packs, deploy one policy per pack and bind them together as a set. See [Policies](https://docs.newton.xyz/developers/vaults/sdk/policies).
 
 ## Creating a New Policy
 

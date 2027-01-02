@@ -207,6 +207,11 @@ describe("filterPublishedEnvs — stagef is internal-only, never published", () 
 		assert.equal(out["31337"], undefined);
 	});
 
+	it("drops the `policy` field, which policy-core's Deployment type does not have", () => {
+		const out = filterPublishedEnvs({ "1": { prod: { policy: "0xa", ...entry("0xa") } } });
+		assert.deepEqual(out, { "1": { prod: entry("0xa") } });
+	});
+
 	it("never emits the string 'stagef' anywhere in the result", () => {
 		const out = filterPublishedEnvs({
 			"1": { prod: entry("0xa"), stagef: entry("0xb") },

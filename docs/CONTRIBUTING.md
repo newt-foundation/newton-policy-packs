@@ -1,10 +1,8 @@
 # Contributing a Newton Policy Pack
 
-> **Newton protocol 0.7:** the `NewtonPolicyData` contract and the `pnpm run upload` and `pnpm run deploy` steps below are from before 0.7. Those scripts call commands that newton-cli 0.7.7 and later no longer have. To deploy a policy on 0.7, follow the [Quick Start](../README.md#quick-start).
-
 This guide is for partners and external developers integrating a new data service (KYC, risk feeds, oracle data, on-chain monitoring, etc.) as a Newton Policy Pack.
 
-A "policy pack" ships a reusable on-chain **oracle** (`NewtonPolicyData`) plus the typed bindings and a reference `policy.rego`. A curator references your pack's `PolicyData` address from their own `NewtonPolicy` — single-pack or composite — sets per-vault params, and your service participates in the deny/allow decision for every gated transaction. (Packs do NOT ship a blessed `NewtonPolicy`; the Rego is a reference curators copy and deploy themselves.)
+A "policy pack" ships a WASM oracle, a reference `policy.rego`, the typed bindings, and a `NewtonPolicy` deployed from the two. Curators bind that policy to their vault with their own params, or deploy their own copy of it, and your service participates in the deny/allow decision for every gated transaction.
 
 If you're a vault curator wanting to *consume* an existing pack, you don't need this doc — see [`@newton-xyz/vaultkit`](https://www.npmjs.com/package/@newton-xyz/vaultkit) on npm.
 
@@ -46,10 +44,10 @@ A pack is a top-level directory at the repo root (e.g. `<your-service>/`). The c
 | `wasm_args_schema.json` | JSON Schema for the per-call inputs the AVS forwards to your WASM. | You |
 | `secrets_schema.json` | JSON Schema for the API keys your `policy.js` reads via `secret(...)`. Empty object if your service is keyless. | You |
 | `policy_metadata.json` | Pack identity (name, version, author, link, description). | You |
-| `policy_data_metadata.json` | WASM artifact identity (name, version, author, link, description). | You |
+| `policy_data_metadata.json` | WASM artifact identity (name, version, author, link, description). The publish scripts no longer upload it. | You |
 | `newton-provider.wit` | WIT interface — copy verbatim from any other pack. Don't modify. | Shared |
-| `dist/policy.wasm` | Built WASM. Gitignored — `pnpm run upload <pack>` rebuilds it. | Generated |
-| `dist/policy_cids.json` | IPFS CIDs for the WASM + schemas. Written by `upload.sh`. | Generated |
+| `dist/policy.wasm` | Built WASM. Gitignored — `pnpm run deploy` rebuilds it. | Generated |
+| `dist/policy_cids.json` | CIDs of the WASM, Rego and schemas. Written by `upload.sh`. | Generated |
 | `deployment.log` | Captured stdout from every `newton-cli` invocation. Committed. | Generated |
 | `README.md` | What your pack does, what params it accepts, what the deny semantics are. | You |
 
@@ -361,32 +359,21 @@ A maintainer reviews the Rego, the deny semantics, the schemas, and the namespac
 
 ### 7. Deploy after PR approval
 
-Once the pack PR merges, deploy on-chain across the supported prod cells (Sepolia, Base Sepolia, and the mainnets once promoted). The deploy plumbing is in `scripts/`.
+Once the pack PR merges, a maintainer publishes the pack's `NewtonPolicy` on each supported chain. This needs newton-cli 0.7.7 or later and a `.env.deploy.local.prod` file (gitignored) with `PRIVATE_KEY` and one `RPC_URL_<chainId>` per chain.
 
-**Sync after every cell.** `deploy.sh` writes a single `<pack>/dist/last_deploy.json` snapshot that is overwritten on the next `deploy` invocation. `sync-deployments.sh` reads that snapshot and merges into `deployments.json` under the requested env. If you deploy multiple cells before syncing, the snapshot only carries the last cell's data, so you must sync immediately after each cell:
+`pnpm run deploy` builds the WASM if the sources changed, uploads the pack's files to the gateway for that chain and environment, and deploys the policy. It writes the result to `<pack>/dist/last_deploy.json`, which the next deploy overwrites, so run `deploy:sync` after every chain to copy it into `deployments.json`:
 
 ```bash
-# Phase 1 — build + upload to IPFS once per pack (cached across cells)
-pnpm run upload <your-pack>
-
-# Phase 2 — deploy + sync per chain
 # Sepolia
-pnpm run deploy <your-pack> --env prod --chain 11155111 --expire-after-blocks 120
+pnpm run deploy <your-pack> --env prod --chain 11155111
 pnpm run deploy:sync --env prod
 
 # Base Sepolia
-pnpm run deploy <your-pack> --env prod --chain 84532 --expire-after-blocks 420
+pnpm run deploy <your-pack> --env prod --chain 84532
 pnpm run deploy:sync --env prod
 ```
 
-The `--expire-after-blocks` value is part of the CREATE2 salt for the `PolicyData` contract. Per chain, use values that give a 10–30 minute task-validity window:
-
-| Chain | Block time | 10 min | 30 min |
-|---|---|---|---|
-| Sepolia (`11155111`) | ~12s | 50 blocks | 150 blocks |
-| Base Sepolia (`84532`) | ~2s | 300 blocks | 900 blocks |
-
-If a deploy fails with `Create2Failed` (orphan address from a prior session collided with your predicted target), bump `--expire-after-blocks` by 5–10 inside the chain band and retry. `expireAfter` is in the salt, so a different value lands at a different CREATE2 address without rebuilding the WASM (preserves the one-`wasmCid`-per-pack invariant).
+Deploying the same files from the same account twice fails with `Create2Failed`, because that policy already exists at that address. If a deploy landed but the script failed before writing `last_deploy.json`, find the address with `getAllPoliciesByOwner(<deployer>)` on the policy factory, write `last_deploy.json` by hand in the format at the end of `scripts/deploy.sh`, and run `pnpm run deploy:sync`. The Rego and WASM of a deployed policy cannot be changed; a new version gets a new address.
 
 ### 8. Open the deploy PR (with the changeset for npm publish)
 
@@ -577,7 +564,7 @@ Before opening the pack PR, verify:
 - `pnpm gen:bindings` runs and CI fails on any uncommitted diff (regen drift)
 - `pnpm lint`, `pnpm -r typecheck`, `pnpm -r build`, `pnpm -r test` all green
 - AST-lint flags raw `JSON.stringify(...)` returns in `policy.js` that bypass the `PACK_ID` namespacing
-- The mainnet deploy gate (in `scripts/deploy.sh`) refuses chains `1` and `8453` without three independent operator confirmations (`--allow-mainnet` + two env vars)
+- The mainnet deploy gate (in `scripts/deploy.sh`) refuses every chain except `11155111` and `84532` without three independent operator confirmations (`--allow-mainnet` + two env vars)
 
 ## Curator-side surface
 
