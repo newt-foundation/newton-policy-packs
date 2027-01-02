@@ -84,6 +84,8 @@ Write a `policies.json` with one entry per policy. This one binds a policy deplo
 - `params` must match the pack's `<pack>/params_schema.json`.
 - `expire_after` is the number of blocks an approval stays valid after the block it was evaluated at. It must be greater than 0. With several policies, the smallest value applies.
 
+If a policy reads API keys, upload them first (see section 4). The new list applies at once, and a policy without its secrets rejects every action.
+
 Then set the list. Only the client's owner can do this:
 
 ```bash

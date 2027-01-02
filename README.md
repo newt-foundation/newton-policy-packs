@@ -45,6 +45,8 @@ Commands that sign take `--account owner` and ask for the password. This needs n
 ```bash
 # 3. Build the WASM. dist/policy.wasm is not in git. Pass the --disable flags
 #    or the WASM will import wasi:http/types, which the runtime rejects.
+#    Removing the old file first means a failed build cannot upload it.
+rm -f ./vaultsfyi/dist/policy.wasm
 jco componentize ./vaultsfyi/policy.js \
   --wit ./vaultsfyi/newton-provider.wit \
   -n newton-provider \

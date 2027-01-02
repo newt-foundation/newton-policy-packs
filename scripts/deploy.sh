@@ -182,9 +182,10 @@ run() {
 echo "=== $(date) :: $pack policy deploy ($env/$chain_id) ===" | tee -a "$log"
 run newton-cli policy deploy --policy-cids "$cids"
 
-POLICY_ADDR=$(grep -Eo "Policy deployed successfully at address: 0x[a-fA-F0-9]{40}" "$LAST_RUN_OUT" | awk '{print $NF}')
+POLICY_ADDR=$(grep -Eo "Policy deployed successfully at address: 0x[a-fA-F0-9]{40}" "$LAST_RUN_OUT" | awk '{print $NF}' || true)
 if [[ -z "${POLICY_ADDR:-}" ]]; then
-  echo "ERROR: failed to extract the policy address from the newton-cli output" >&2
+  echo "ERROR: newton-cli succeeded, but its output above has no policy address line. The policy is" >&2
+  echo "       probably deployed, and $snapshot was not written. RUST_LOG=warn hides that line." >&2
   exit 1
 fi
 
